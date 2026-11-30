@@ -1,4 +1,4 @@
-# version 2026.09.23
+# version 2026.11.30
 
 # version history
 # ===============
@@ -36,6 +36,7 @@
 # 2026.05.20 - fixed new object search
 # 2026.09.22 - fixed source ID selection
 # 2026.09.23 - fixed CAD/NGCE retention control
+# 2026.11.30 - sleep between status retries, select same-name object protected by job, exit on unconnected -clusterName, normalize k-prefixed run statuses
 #
 # extended error codes
 # ====================
@@ -188,6 +189,14 @@ apiauth -vip $vip -username $username -domain $domain -passwd $password -apiKeyA
 if($USING_HELIOS){
     if($clusterName){
         $thisCluster = heliosCluster $clusterName
+        if(!$thisCluster){
+            output "Cluster $clusterName not connected to Helios" -warn
+            if($extendedErrorCodes){
+                exit 2
+            }else{
+                exit 1
+            }
+        }
     }else{
         output "Please provide -clusterName when connecting through helios" -warn
         if($extendedErrorCodes){
@@ -399,10 +408,11 @@ if($objects){
             }
         }else{
             $search = api get -v2 "data-protect/search/objects?environments=$environment&searchString=$object" # &protectionGroupIds=$v2JobId
-            $thisObject = $search.objects | Where-Object name -eq $object
-            if($thisObject){
-                $protectionGroupIds = @($thisObject.objectProtectionInfos.protectionGroups.id)
-                if($v2JobId -notin $protectionGroupIds){
+            $matchingObjects = @($search.objects | Where-Object name -eq $object)
+            if($matchingObjects.Count -gt 0){
+                # choose the object (and protection info) actually protected by this job
+                $thisObject = $matchingObjects | Where-Object {$v2JobId -in @($_.objectProtectionInfos.protectionGroups.id)} | Select-Object -First 1
+                if(!$thisObject){
                     output "Object $object not protected by $jobName" -warn
                     if($extendedErrorCodes){
                         exit 3
@@ -410,8 +420,8 @@ if($objects){
                         exit 1
                     }
                 }
-                $thisObject.objectProtectionInfos = @($thisObject.objectProtectionInfos | Where-Object {$v2JobId -in @($_.protectionGroups.id)})
-                $objectId = $thisObject.objectProtectionInfos[0].objectId
+                $thisInfo = $thisObject.objectProtectionInfos | Where-Object {$v2JobId -in @($_.protectionGroups.id)} | Select-Object -First 1
+                $objectId = $thisInfo.objectId
                 $sourceIds += $objectId
                 $selectedSources = @($selectedSources + $objectId)
             }else{
@@ -767,10 +777,10 @@ if($wait -or $progress){
             }
         }catch{
             $bumpStatusCount = $True
-            Start-Sleep $sleepTimeSecs
         }
         if($bumpStatusCount -eq $True){
             $statusRetryCount += 1
+            Start-Sleep $sleepTimeSecs
         }
         if($statusRetryCount -gt $statusRetries){
             output "Timed out waiting for status update" -warn
@@ -783,11 +793,14 @@ if($wait -or $progress){
     }
 }
 
-$statusMap = @('0', '1', '2', 'Canceled', 'Succeeded', 'Failed', 'SucceededWithWarning')
+$statusNormalize = @{
+    '3' = 'Canceled'; '4' = 'Succeeded'; '5' = 'Failed'; '6' = 'SucceededWithWarning';
+    'kCanceled' = 'Canceled'; 'kSuccess' = 'Succeeded'; 'kFailure' = 'Failed'; 'kWarning' = 'SucceededWithWarning'
+}
 
 if($wait -or $progress){
-    if($backupInfo.status -in @('3', '4', '5', '6')){
-        $backupInfo.status = $statusMap[$backupInfo.status]
+    if($statusNormalize.ContainsKey([string]$backupInfo.status)){
+        $backupInfo.status = $statusNormalize[[string]$backupInfo.status]
     }
     output "Job finished with status: $($backupInfo.status)"
     if($outputlog){
