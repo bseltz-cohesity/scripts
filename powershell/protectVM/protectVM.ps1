@@ -97,7 +97,7 @@ foreach($disk in $includeDisk){
 $controllerType = @{'SCSI' = 'kScsi'; 'IDE' = 'kIde'; 'SATA' = 'kSata'}
 
 # get the protectionJob
-$job = (api get -v2 "data-protect/protection-groups?environments=kVMware&&isActive=true&isDeleted=false&useCachedData=true&names=$jobName").protectionGroups | Where-Object {$_.name -eq $jobName}
+$job = (api get -v2 "data-protect/protection-groups?environments=kVMware&isActive=true&isDeleted=false&useCachedData=true&names=$jobName").protectionGroups | Where-Object {$_.name -eq $jobName}
 if($job){
     # existing protection job
     $newJob = $false
