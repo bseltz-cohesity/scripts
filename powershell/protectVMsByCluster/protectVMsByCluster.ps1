@@ -116,7 +116,8 @@ if(!$vCenter){
 }
 
 $vCenter = api get "protectionSources?environments=kVMware&id=$($vCenter.protectionSource.id)&excludeTypes=kDatastore,kVirtualMachine,kVirtualApp,kStoragePod,kNetwork,kDistributedVirtualPortgroup,kTagCategory,kTag&useCachedData=true" | Where-Object {$_.protectionSource.name -eq $vCenterName}
-$job = (api get -v2 "data-protect/protection-groups").protectionGroups | Where-Object {$_.name -eq $jobName}
+# $job = (api get -v2 "data-protect/protection-groups").protectionGroups | Where-Object {$_.name -eq $jobName}
+$job = (api get -v2 "data-protect/protection-groups?environments=kVMware&isActive=true&isDeleted=false&useCachedData=true&names=$jobName").protectionGroups | Where-Object {$_.name -eq $jobName}
 
 if($job){
 

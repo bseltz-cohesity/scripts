@@ -109,7 +109,8 @@ if($excludeTagIds.Count -eq 0 -and $includeTagIds.Count -eq 0){
     exit 1
 }
 
-$job = (api get -v2 "data-protect/protection-groups").protectionGroups | Where-Object {$_.name -eq $jobName}
+# $job = (api get -v2 "data-protect/protection-groups").protectionGroups | Where-Object {$_.name -eq $jobName}
+$job = (api get -v2 "data-protect/protection-groups?environments=kVMware&isActive=true&isDeleted=false&useCachedData=true&names=$jobName").protectionGroups | Where-Object {$_.name -eq $jobName}
 
 if($job){
 
@@ -231,11 +232,10 @@ if($job){
                 )
             }
         }
+    }
+    if(! $noStorageDomain){
+        $job['storageDomainId'] = $viewBox.id;
     }     
-}
-
-if(! $noStorageDomain){
-    $job["storageDomainId"] = $viewBox.id;
 }
 
 # include tags

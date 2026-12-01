@@ -74,7 +74,8 @@ if($disableIndexing){
 }
 
 # find specified protection job
-$job = (api get -v2 "data-protect/protection-groups").protectionGroups | Where-Object {$_.name -eq $jobName}
+# $job = (api get -v2 "data-protect/protection-groups").protectionGroups | Where-Object {$_.name -eq $jobName}
+$job = (api get -v2 "data-protect/protection-groups?environments=kVMware&isActive=true&isDeleted=false&useCachedData=true&names=$jobName").protectionGroups | Where-Object {$_.name -eq $jobName}
 
 if($job){
 
