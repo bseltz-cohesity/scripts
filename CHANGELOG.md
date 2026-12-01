@@ -1,5 +1,9 @@
 # Change Log for cohesity/community-automation-samples
 
+* [`2026-12-01`] [protectVMsByTag.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/protectVMsByTag) [`Update`] optimized API query
+* [`2026-12-01`] [protectVMsByDatastore.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/protectVMsByDatastore) [`Update`] optimized API query
+* [`2026-12-01`] [protectVMsByContainer.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/protectVMsByContainer) [`Update`] optimized API query
+* [`2026-12-01`] [protectVMsByCluster.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/protectVMsByCluster) [`Update`] optimized API query
 * [`2026-11-30`] [protectVM.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/protectVM) [`Update`] fixed append bug
 * [`2026-11-30`] [backupNow.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/backupNow) [`Update`] various fixes
 * [`2026-11-22`] [cohesity_exporter.zip](https://github.com/cohesity/community-automation-samples/tree/main/reports/grafana/Prometheus/cohesity_exporter) [`New`] multi-cluster Grafana dashboard and prometheus exporter
