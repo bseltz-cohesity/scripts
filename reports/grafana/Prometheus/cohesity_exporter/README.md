@@ -15,6 +15,7 @@ Save these files to your local machine:
 * `exporter/pyhesity.py` (a copy is included; you can also download the latest from the community-automation-samples repository)
 * `exporter/config.example.yaml`
 * `exporter/requirements.txt`
+* `exporter-go/cohesity_exporter-linux-amd64` (optional: the same exporter as a single Linux binary, see [Go Exporter](#go-exporter-alternative))
 
 ## Create a Prometheus Data Source in Grafana
 
@@ -129,6 +130,34 @@ docker run -d -p 9792:9792 \
   -e COHESITY_DC1_API_KEY=<cluster-api-key> \
   cohesity-exporter
 ```
+
+### Go Exporter (alternative)
+
+`exporter-go/` contains the same exporter built in Go as a single, statically linked Linux (amd64) binary. It needs no Python, pip packages or pyhesity. It uses the same `config.yaml`, the same command line options, the same API key environment variables and exports the same metrics, so the dashboard, scrape config and alert rules work unchanged. Use either exporter, not both against the same port.
+
+```bash
+chmod +x cohesity_exporter-linux-amd64
+export COHESITY_DC1_API_KEY=<cluster-api-key>
+export HELIOS_API_KEY=<helios-api-key>
+./cohesity_exporter-linux-amd64 -c config.yaml
+```
+
+Options (the long form of each also works, e.g. `--config`):
+
+| Option | Description | Default |
+| --- | --- | --- |
+| -c | Path to the YAML config file | config.yaml |
+| -p | Port to serve metrics on (overrides listen_port) | 9792 |
+| -i | Seconds between polls (overrides scrape_interval) | 180 |
+| -v | Debug logging | off |
+
+To run it as a service, use the systemd unit above and change `ExecStart` to:
+
+```bash
+ExecStart=/opt/cohesity-exporter/cohesity_exporter-linux-amd64 -c /opt/cohesity-exporter/config.yaml
+```
+
+Verify the download against `exporter-go/SHA256SUMS` (`sha256sum -c SHA256SUMS`). Only a Linux amd64 binary is included.
 
 ### Add the Exporter to Prometheus
 
