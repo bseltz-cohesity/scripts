@@ -6,33 +6,19 @@ This Grafana dashboard displays the status of any number of Cohesity DataProtect
 
 The dashboard is driven by Grafana variables (data source, exporter job and cluster), so one dashboard covers the whole fleet, and a per-cluster section repeats once for each cluster you select.
 
-## Download the script
+## Get the Files
 
-You can download the scripts using the following commands:
+Save these files to your local machine:
 
-```bash
-# download commands
-curl -O https://raw.githubusercontent.com/cohesity/community-automation-samples/main/reports/grafana/Prometheus/cohesity_exporter/cohesity_exporter.py
-curl -O https://raw.githubusercontent.com/cohesity/community-automation-samples/main/python/pyhesity.py
-curl -O https://raw.githubusercontent.com/cohesity/community-automation-samples/main/reports/grafana/Prometheus/cohesity_exporter/cohesity_exporter_dashboard.json
-curl -O https://raw.githubusercontent.com/cohesity/community-automation-samples/main/reports/grafana/Prometheus/cohesity_exporter/config.example.yaml
-curl -O https://raw.githubusercontent.com/cohesity/community-automation-samples/main/reports/grafana/Prometheus/cohesity_exporter/requirements.txt
-curl -O https://raw.githubusercontent.com/cohesity/community-automation-samples/main/reports/grafana/Prometheus/cohesity_exporter/cohesity_exporter.zip
-# end download commands
-```
-
-## Components
-
-* [cohesity_exporter_dashboard.json](https://raw.githubusercontent.com/cohesity/community-automation-samples/main/reports/grafana/Prometheus/cohesity_exporter/cohesity_exporter_dashboard.json) Grafana Dashboard JSON
-* [cohesity_exporter.py](https://raw.githubusercontent.com/cohesity/community-automation-samples/main/reports/grafana/Prometheus/cohesity_exporter/cohesity_exporter.py) Prometheus exporter Python script
-* [pyhesity.py](https://raw.githubusercontent.com/cohesity/community-automation-samples/main/python/pyhesity.py) Cohesity python function library
-* [config.example.yaml](https://raw.githubusercontent.com/cohesity/community-automation-samples/main/reports/grafana/Prometheus/cohesity_exporter/config.example.yaml) exporter example config file
-* [requirements.txt](https://raw.githubusercontent.com/cohesity/community-automation-samples/main/reports/grafana/Prometheus/cohesity_exporter/requirements.txt) python requirements
-* [cohesity_exporter.zip](https://raw.githubusercontent.com/cohesity/community-automation-samples/main/reports/grafana/Prometheus/cohesity_exporter/cohesity_exporter.zip) full zip file
+* `grafana/cohesity-dataprotect-dashboard.json`
+* `exporter/cohesity_exporter.py`
+* `exporter/pyhesity.py` (a copy is included; you can also download the latest from the community-automation-samples repository)
+* `exporter/config.example.yaml`
+* `exporter/requirements.txt`
 
 ## Create a Prometheus Data Source in Grafana
 
-If not already present, Configure the data source to point to your Prometheus instance, e.g. <http://localhost:9090>
+Configure the data source to point to your Prometheus instance, e.g. <http://localhost:9090>
 
 ## Setup the Prometheus Exporter
 
@@ -52,10 +38,10 @@ cp config.example.yaml config.yaml
 
 ```yaml
 listen_port: 9792
-scrape_interval: 60          # seconds between polls of each target
-request_timeout: 30          # seconds per Cohesity API call
-alerts_lookback_days: 7      # only count open alerts from the last N days
-throughput_window_minutes: 15
+scrape_interval: 180         # seconds between polls of each target
+request_timeout: 180         # seconds per Cohesity API call
+alerts_lookback_days: 365    # only count open alerts from the last N days
+throughput_window_minutes: 180
 
 clusters:
   # direct connection to a cluster VIP with a cluster API key
@@ -83,7 +69,7 @@ python3 cohesity_exporter.py --config config.yaml
 | --- | --- | --- |
 | -c, --config | Path to the YAML config file | config.yaml |
 | -p, --port | Port to serve metrics on (overrides listen_port) | 9792 |
-| -i, --interval | Seconds between polls (overrides scrape_interval) | 60 |
+| -i, --interval | Seconds between polls (overrides scrape_interval) | 180 |
 | -v, --verbose | Debug logging | off |
 
 ### Cluster Entries
@@ -159,7 +145,7 @@ Validate and reload Prometheus (`promtool check config prometheus.yml`, then `ki
 
 ## Import the Dashboard
 
-In Grafana, go to Dashboards -> New -> Import and upload cohesity_exporter_dashboard.json. Select your Prometheus data source when prompted. The selection becomes the default for the dashboard's `datasource` variable, which you can still change later.
+In Grafana, go to Dashboards -> New -> Import and upload cohesity-dataprotect-dashboard.json. Select your Prometheus data source when prompted. The selection becomes the default for the dashboard's `datasource` variable, which you can still change later.
 
 Dashboard variables:
 
@@ -169,10 +155,13 @@ Dashboard variables:
 | job | Exporter job name (useful if you run more than one exporter) |
 | cluster | One or more clusters, All by default |
 
+Filtering is done only through the three variables above. Grafana's ad hoc "Filters" are deliberately disabled: they apply to every query on the data source, and most labels exist on only one metric (`status`, `severity`, `node_ip`, ...), so a filter such as `status = Succeeded` blanks every other panel. The dashboard turns off the per-cell "filter for value" buttons in its tables (Standard options > Ad-Hoc-filterable) and includes a hidden, empty Filters control with no usable keys, which only keeps Grafana from adding its own Filters bar. If a Filters bar still appears, open its settings and set Display to Hidden.
+
 Dashboard sections:
 
-* **Fleet overview**: clusters up and down, nodes down, critical and warning alerts, failed last runs, total, used and free capacity, and a cluster summary table. Down or disconnected clusters are sorted to the top of the table with a red row.
+* **Fleet overview**: clusters up and down, nodes down, critical and warning alerts, failed last runs, total, used and free capacity, and a cluster summary table. Down or disconnected clusters show a red DOWN status. The table is sorted by cluster name; click the Status header to bring down clusters to the top.
 * **Protection and alert detail**: last run status across the selected clusters and open alerts by category.
+* **Exporter health**: exporter scrape status, failing collectors, slowest cluster poll and last full pass time, a table listing which collector failed on which cluster, plus graphs of refresh duration by cluster, objects collected (nodes, protection groups, alerts) over time, and full pass duration against the poll interval.
 * **Cluster: (one per selected cluster)**: status, used %, free space, nodes down, alerts, failed groups, write throughput, storage and throughput trends, last run status, and a node table.
 
 ## Metrics
@@ -203,6 +192,9 @@ All cluster metrics carry a `cluster` label.
 | cohesity_exporter_collector_success | 1 if the collector succeeded on the last poll. Label: collector (storage, nodes, throughput, runs, alerts) |
 | cohesity_exporter_poll_duration_seconds | How long the last poll of the cluster took |
 | cohesity_exporter_last_success_timestamp_seconds | Unix time of the last successful poll |
+| cohesity_exporter_objects_collected | Objects collected on the last poll. Labels: cluster, type (nodes, protection_groups, alerts). Only counts collectors that succeeded |
+| cohesity_exporter_cycle_duration_seconds | How long the last full pass over all clusters of a target (cluster VIP or Helios) took. Label: target |
+| cohesity_exporter_poll_interval_seconds | Configured `scrape_interval` |
 
 Where the data comes from:
 
@@ -212,7 +204,7 @@ Where the data comes from:
 | storage | v1 `GET /public/stats/storage` |
 | nodes | v1 `GET /public/nodes` and `GET /public/cluster/status` |
 | write throughput | v1 `GET /public/statistics/timeSeriesStats` (kNumBytesWritten) |
-| protection groups | v2 `GET /data-protect/protection-groups?includeLastRunInfo=true` |
+| protection groups | v2 `GET /data-protect/protection-groups?includeLastRunInfo=true&isActive=true` |
 | alerts | v2 `GET /alerts-summary?statesList=kOpen` |
 
 Behavior when something fails:
@@ -253,11 +245,12 @@ groups:
 Some behavior comes from the API specs and should be confirmed against your own clusters:
 
 * **Node up** is inferred. The API has no per-node up/down flag, so a node is reported up when it appears in the cluster status response with `inCluster` true.
-* **Write throughput** uses the same query as the earlier jsonExporter.py sample (`metricUnitType=5`, 180 second maximum rollup). The unit is not documented in the API spec; it is exported as bytes per second, so compare it with the Cohesity UI.
+* **Write throughput** uses the same query as the earlier jsonExporter.py sample (`metricUnitType=5`, 180 second interval) but with `rollupFunction=rate`, so the value is bytes written per second. Compare it with the Cohesity UI.
 * **Open alerts** are requested with `statesList=kOpen` within the last `alerts_lookback_days` days (default 365). Compare the counts with the open alerts in the Cohesity UI.
-* **Last run status** is read from `lastRun.localBackupInfo.status` of each protection group, falling back to `originalBackupInfo`. Groups that have never run are counted as `NoRun`.
-* pyhesity keeps its connection in module-level state, so clusters are polled sequentially. Keep `scrape_interval` comfortably above the time a full poll takes (see `cohesity_exporter_poll_duration_seconds`).
+* **Protection groups** are requested with `isActive=true` and `isDeleted=false`, so inactive groups are not counted in any protection group metric.
+* **Last run status** is read from `lastRun.localBackupInfo.status` of each protection group, falling back to `originalBackupInfo`, then to `archivalInfo.archivalTargetResults[].status` for Cloud Archive Direct (CAD) groups, which have no local backup. If a CAD run has several archival targets, the most severe status is reported. Groups that have never run are counted as `NoRun`.
+* pyhesity keeps its connection in module-level state, so clusters are polled sequentially. Keep `scrape_interval` comfortably above the time a full poll takes (see `cohesity_exporter_cycle_duration_seconds` and the Exporter health section).
 
 ## Testing Without a Cluster
 
-`tests/mock_cohesity.py` (found in zip file) serves a small HTTPS mock of the endpoints above, and `tests/config.test.yaml` points the exporter at it. See the header of the mock for how to start it.
+`tests/mock_cohesity.py` serves a small HTTPS mock of the endpoints above, and `tests/config.test.yaml` points the exporter at it. See the header of the mock for how to start it.

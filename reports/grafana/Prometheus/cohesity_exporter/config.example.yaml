@@ -1,10 +1,10 @@
 # Cohesity Prometheus exporter configuration
 listen_address: 0.0.0.0
 listen_port: 9792
-scrape_interval: 60          # seconds between polls of each target
-request_timeout: 30          # seconds per Cohesity API call
+scrape_interval: 180         # seconds between polls of each target
+request_timeout: 180         # seconds per Cohesity API call
 alerts_lookback_days: 365    # open alerts older than this are not counted
-throughput_window_minutes: 15
+throughput_window_minutes: 180
 
 clusters:
   # Direct connection to a cluster VIP with a cluster API key.

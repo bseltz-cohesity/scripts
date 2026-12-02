@@ -38,10 +38,10 @@ CORE_RUN_STATUSES = ['Succeeded', 'SucceededWithWarning', 'Failed', 'Running',
 DEFAULTS = {
     'listen_port': 9792,
     'listen_address': '0.0.0.0',
-    'scrape_interval': 60,        # seconds between polls of each target
-    'request_timeout': 30,        # seconds per Cohesity API call
+    'scrape_interval': 180,       # seconds between polls of each target
+    'request_timeout': 180,       # seconds per Cohesity API call
     'alerts_lookback_days': 365,  # window for /alerts-summary (open alerts only)
-    'throughput_window_minutes': 15,
+    'throughput_window_minutes': 180,
 }
 
 
@@ -126,9 +126,9 @@ def collect_nodes(cfg):
 def collect_throughput(cfg, cluster_id):
     now_ms = int(time.time() * 1000)
     start_ms = now_ms - cfg['throughput_window_minutes'] * 60 * 1000
-    # Same query the existing jsonExporter uses for write throughput.
+    # Same query as the earlier jsonExporter sample, but with rollupFunction=rate (bytes written per second).
     uri = ('statistics/timeSeriesStats?metricName=kNumBytesWritten&metricUnitType=5'
-           '&rollupFunction=max&rollupIntervalSecs=180&schemaName=kBridgeClusterStats'
+           '&rollupFunction=rate&rollupIntervalSecs=180&schemaName=kBridgeClusterStats'
            '&startTimeMsecs=%s&entityId=%s&endTimeMsecs=%s' % (start_ms, cluster_id, now_ms))
     val = _latest_point(_get(uri, timeout=cfg['request_timeout']))
     return {} if val is None else {'write_throughput': val}
@@ -159,12 +159,12 @@ def last_run_status(last_run):
 
 
 def collect_runs(cfg):
-    """Count protection groups by the status of their most recent run."""
+    """Count active protection groups by the status of their most recent run."""
     counts = {s: 0 for s in CORE_RUN_STATUSES}
     total = paused = 0
     cookie = None
     while True:
-        uri = 'data-protect/protection-groups?includeLastRunInfo=true&isDeleted=false'
+        uri = 'data-protect/protection-groups?includeLastRunInfo=true&isDeleted=false&isActive=true'
         if cookie:
             uri += '&paginationCookie=%s' % cookie
         res = _get(uri, v=2, timeout=cfg['request_timeout'])
@@ -228,6 +228,16 @@ def collect_cluster(cfg, label_override=None):
             snap['ok'][cname] = 0
             snap['errors'][cname] = str(e)
             log.warning('%s: collector %s failed: %s', name, cname, e)
+    # objects collected this poll, by type (only for collectors that succeeded)
+    d = snap['data']
+    objs = {}
+    if 'nodes' in d:
+        objs['nodes'] = len(d['nodes'])
+    if 'run_status' in d:
+        objs['protection_groups'] = d['pg_total']
+    if 'alerts' in d:
+        objs['alerts'] = sum(d['alerts'].values())
+    snap['objects'] = objs
     snap['duration'] = time.time() - t0
     snap['timestamp'] = time.time()
     return snap
@@ -242,6 +252,7 @@ class Store:
     def __init__(self):
         self._lock = threading.Lock()
         self._snaps = {}
+        self._cycles = {}
 
     def set(self, label, snap):
         with self._lock:
@@ -255,6 +266,14 @@ class Store:
                 'duration': duration, 'timestamp': time.time(),
                 'last_success': prev.get('last_success'),
             }
+
+    def set_cycle(self, target, seconds):
+        with self._lock:
+            self._cycles[target] = seconds
+
+    def cycles(self):
+        with self._lock:
+            return dict(self._cycles)
 
     def all(self):
         with self._lock:
@@ -345,10 +364,12 @@ def poller(targets, cfg, store, stop):
         for t in targets:
             if stop.is_set():
                 break
+            t_start = time.time()
             try:
                 poll_target(t, cfg, store)
             except Exception:
                 log.exception('unexpected error polling %s', t.get('vip'))
+            store.set_cycle(t['vip'], time.time() - t_start)
         stop.wait(max(1, cfg['scrape_interval'] - (time.time() - started)))
 
 
@@ -356,8 +377,9 @@ def poller(targets, cfg, store, stop):
 # Prometheus collector (reads the cache only)
 # --------------------------------------------------------------------------- #
 class CohesityCollector:
-    def __init__(self, store):
+    def __init__(self, store, interval):
         self.store = store
+        self.interval = interval
 
     def collect(self):
         G = GaugeMetricFamily
@@ -377,11 +399,14 @@ class CohesityCollector:
         n_rem = G('cohesity_node_marked_for_removal', '1 if the node is marked for removal', labels=['cluster', 'node_id', 'node_ip', 'hostname'])
         n_dsk = G('cohesity_node_offline_disks', 'Number of offline disks on the node', labels=['cluster', 'node_id', 'node_ip', 'hostname'])
         n_upg = G('cohesity_node_upgrade_in_progress', '1 if an upgrade is in progress on the node', labels=['cluster', 'node_id', 'node_ip', 'hostname'])
-        thr = G('cohesity_cluster_write_throughput_bytes_per_second', 'Most recent cluster write throughput (kNumBytesWritten, 180s max rollup)', labels=['cluster'])
+        thr = G('cohesity_cluster_write_throughput_bytes_per_second', 'Most recent cluster write throughput (kNumBytesWritten, 180s rate rollup)', labels=['cluster'])
         runs = G('cohesity_protection_groups_by_last_run_status', 'Protection groups grouped by the status of their last run', labels=['cluster', 'status'])
         pg_t = G('cohesity_protection_groups', 'Total protection groups', labels=['cluster'])
         pg_p = G('cohesity_protection_groups_paused', 'Paused protection groups', labels=['cluster'])
         alerts = G('cohesity_alerts', 'Open alerts by severity', labels=['cluster', 'severity'])
+        objs_m = G('cohesity_exporter_objects_collected', 'Objects collected from the cluster on the last poll, by type (nodes, protection_groups, alerts)', labels=['cluster', 'type'])
+        cyc_m = G('cohesity_exporter_cycle_duration_seconds', 'Time to poll every cluster behind one configured target (a Helios target covers all its clusters)', labels=['target'])
+        itv_m = G('cohesity_exporter_poll_interval_seconds', 'Configured seconds between polls of each target')
         alerts_c = G('cohesity_alerts_by_category', 'Open critical/warning alerts by category', labels=['cluster', 'category', 'severity'])
 
         for label, s in sorted(self.store.all().items()):
@@ -394,6 +419,8 @@ class CohesityCollector:
                 continue  # never serve stale values for an unreachable cluster
             for cname, ok in s['ok'].items():
                 cok.add_metric([label, cname], ok)
+            for otype, ocount in sorted(s.get('objects', {}).items()):
+                objs_m.add_metric([label, otype], ocount)
             i = s['info']
             info.add_metric([label, i['cluster_id'], i['version'], i['cluster_type']], 1)
             d = s['data']
@@ -427,8 +454,12 @@ class CohesityCollector:
                 for (cat, sev), c in sorted(d.get('alerts_by_category', {}).items()):
                     alerts_c.add_metric([label, cat, sev], c)
 
+        for target, secs in sorted(self.store.cycles().items()):
+            cyc_m.add_metric([target], secs)
+        itv_m.add_metric([], self.interval)
+
         for fam in (up, dur, last, cok, info, total, used, free, nodes, nodes_up, stopped,
-                    n_up, n_mnt, n_rem, n_dsk, n_upg, thr, runs, pg_t, pg_p, alerts, alerts_c):
+                    n_up, n_mnt, n_rem, n_dsk, n_upg, thr, runs, pg_t, pg_p, alerts, alerts_c, objs_m, cyc_m, itv_m):
             yield fam
 
 
@@ -463,7 +494,7 @@ def main():
     cfg, targets = load_config(args.config, args)
 
     store = Store()
-    REGISTRY.register(CohesityCollector(store))
+    REGISTRY.register(CohesityCollector(store, cfg['scrape_interval']))
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
