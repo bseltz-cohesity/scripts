@@ -1,6 +1,6 @@
 # . . . . . . . . . . . . . . . . . . .
 #  PowerShell Module for Cohesity API
-#  Version 2026.10.05 - Brian Seltzer
+#  Version 2026.12.03 - Brian Seltzer
 # . . . . . . . . . . . . . . . . . . .
 #
 # 2025-01-10 - added Get-Runs function
@@ -33,17 +33,18 @@
 # 2026-09-14 - updated Tls13 negotiation
 # 2026-09-24 - remove double slashes from URLs
 # 2026-10-05 - updated error handling
+# 2026.12.03 - added new helios endpoints (EU, UK)
 #
 # . . . . . . . . . . . . . . . . . . .
 
-$versionCohesityAPI = '2026.10.05'
+$versionCohesityAPI = '2026.12.03'
 
 $culture = [System.Globalization.CultureInfo]::CurrentCulture.Clone()
 $culture.DateTimeFormat.LongTimePattern  = $culture.DateTimeFormat.LongTimePattern  -replace "`u{202F}", ' '
 $culture.DateTimeFormat.ShortTimePattern = $culture.DateTimeFormat.ShortTimePattern -replace "`u{202F}", ' '
 [System.Threading.Thread]::CurrentThread.CurrentCulture = $culture
 
-$heliosEndpoints = @('helios.cohesity.com', 'helios.gov-cohesity.com')
+$heliosEndpoints = @('helios.cohesity.com', 'helios.gov-cohesity.com', 'eu.helios.cohesity.com', 'uk.helios.cohesity.com')
 
 # state cache
 $cohesity_api = @{

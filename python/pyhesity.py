@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Cohesity Python REST API Wrapper Module - 2026.05.05"""
+"""Cohesity Python REST API Wrapper Module - 2026.12.03"""
 
 ##########################################################################################
 # Change Log
@@ -19,6 +19,7 @@
 # 2026.03.20 - updated helios auth exception handling
 # 2026.04.03 - added environment variable secret check
 # 2026.05.05 - bug hunt
+# 2026.12.03 - added new helios endpoints (EU, UK)
 #
 ##########################################################################################
 # Install Notes
@@ -84,7 +85,7 @@ __all__ = ['api_version',
            'pauseCohesityAPIDebugger',
            'resumeCohesityAPIDebugger']
 
-api_version = '2026.05.05'
+api_version = '2026.12.03'
 
 COHESITY_API = {
     'APIROOT': '',
@@ -104,7 +105,7 @@ CONFIGDIR = expanduser("~") + '/.pyhesity'
 SCRIPTDIR = os.path.dirname(os.path.realpath(__file__))
 PWFILE = os.path.join(SCRIPTDIR, 'YWRtaW4')
 LOGFILE = os.path.join(SCRIPTDIR, 'pyhesity-debug.log')
-HELIOSENDPOINTS = ['helios.cohesity.com', 'helios.gov-cohesity.com']
+HELIOSENDPOINTS = ['helios.cohesity.com', 'helios.gov-cohesity.com', 'eu.helios.cohesity.com', 'uk.helios.cohesity.com']
 
 
 ### debugger
