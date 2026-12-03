@@ -43,6 +43,7 @@ scrape_interval: 180         # seconds between polls of each target
 request_timeout: 180         # seconds per Cohesity API call
 alerts_lookback_days: 365    # only count open alerts from the last N days
 throughput_window_minutes: 180
+resource_window_minutes: 180      # window for the CPU and memory usage queries
 
 clusters:
   # direct connection to a cluster VIP with a cluster API key
@@ -157,7 +158,13 @@ To run it as a service, use the systemd unit above and change `ExecStart` to:
 ExecStart=/opt/cohesity-exporter/cohesity_exporter-linux-amd64 -c /opt/cohesity-exporter/config.yaml
 ```
 
-Verify the download against `exporter-go/SHA256SUMS` (`sha256sum -c SHA256SUMS`). Only a Linux amd64 binary is included.
+Verify the download against `exporter-go/SHA256SUMS` (`sha256sum -c SHA256SUMS`). Only a Linux amd64 binary is included. The Go source is in `exporter-go/cohesity-go/` (the exporter is `cmd/cohesity_exporter` and `internal/exporter`). To rebuild:
+
+```bash
+cd exporter-go/cohesity-go
+go test ./...
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../cohesity_exporter-linux-amd64 ./cmd/cohesity_exporter
+```
 
 ### Add the Exporter to Prometheus
 
@@ -188,10 +195,10 @@ Filtering is done only through the three variables above. Grafana's ad hoc "Filt
 
 Dashboard sections:
 
-* **Fleet overview**: clusters up and down, nodes down, critical and warning alerts, failed last runs, total, used and free capacity, and a cluster summary table. Down or disconnected clusters show a red DOWN status. The table is sorted by cluster name; click the Status header to bring down clusters to the top.
+* **Fleet overview**: clusters up and down, nodes down, critical and warning alerts, failed last runs, total, used and free capacity, a cluster summary table, and graphs of storage used, write throughput, CPU usage and memory usage by cluster. Down or disconnected clusters show a red DOWN status. The table is sorted by cluster name; click the Status header to bring down clusters to the top.
 * **Protection and alert detail**: last run status across the selected clusters and open alerts by category.
 * **Exporter health**: exporter scrape status, failing collectors, slowest cluster poll and last full pass time, a table listing which collector failed on which cluster, plus graphs of refresh duration by cluster, objects collected (nodes, protection groups, alerts) over time, and full pass duration against the poll interval.
-* **Cluster: (one per selected cluster)**: status, used %, free space, nodes down, alerts, failed groups, write throughput, storage and throughput trends, last run status, and a node table.
+* **Cluster: (one per selected cluster)**: status, used %, free space, nodes down, alerts, failed groups, write throughput, storage and throughput trends, last run status, CPU and memory usage graphs, and a node table.
 
 ## Metrics
 
@@ -213,12 +220,14 @@ All cluster metrics carry a `cluster` label.
 | cohesity_node_offline_disks | Number of offline disks on the node |
 | cohesity_node_upgrade_in_progress | 1 if an upgrade is in progress on the node |
 | cohesity_cluster_write_throughput_bytes_per_second | Most recent cluster write throughput |
+| cohesity_cluster_cpu_usage_percent | Cluster CPU usage in percent (180 second average, most recent point) |
+| cohesity_cluster_memory_usage_percent | Cluster memory usage in percent (180 second average, most recent point) |
 | cohesity_protection_groups_by_last_run_status | Protection groups grouped by the status of their last run. Label: status (Succeeded, SucceededWithWarning, Failed, Running, Canceled, Missed, Skipped, NoRun, and any other status the cluster reports) |
 | cohesity_protection_groups | Total protection groups |
 | cohesity_protection_groups_paused | Paused protection groups |
 | cohesity_alerts | Open alerts. Label: severity (critical, warning or info) |
 | cohesity_alerts_by_category | Open critical and warning alerts by category. Labels: category, severity. Zero counts are omitted |
-| cohesity_exporter_collector_success | 1 if the collector succeeded on the last poll. Label: collector (storage, nodes, throughput, runs, alerts) |
+| cohesity_exporter_collector_success | 1 if the collector succeeded on the last poll. Label: collector (storage, nodes, throughput, resources, runs, alerts) |
 | cohesity_exporter_poll_duration_seconds | How long the last poll of the cluster took |
 | cohesity_exporter_last_success_timestamp_seconds | Unix time of the last successful poll |
 | cohesity_exporter_objects_collected | Objects collected on the last poll. Labels: cluster, type (nodes, protection_groups, alerts). Only counts collectors that succeeded |
@@ -233,6 +242,7 @@ Where the data comes from:
 | storage | v1 `GET /public/stats/storage` |
 | nodes | v1 `GET /public/nodes` and `GET /public/cluster/status` |
 | write throughput | v1 `GET /public/statistics/timeSeriesStats` (kNumBytesWritten) |
+| CPU and memory usage | v2 `GET /stats/time-series-stats` (schemaName=kSentryClusterStats, kCpuUsagePct and kMemoryUsagePct, rollupFunction=kAverage, rollupIntervalSecs=180) |
 | protection groups | v2 `GET /data-protect/protection-groups?includeLastRunInfo=true&isActive=true` |
 | alerts | v2 `GET /alerts-summary?statesList=kOpen` |
 
@@ -274,6 +284,7 @@ groups:
 Some behavior comes from the API specs and should be confirmed against your own clusters:
 
 * **Node up** is inferred. The API has no per-node up/down flag, so a node is reported up when it appears in the cluster status response with `inCluster` true.
+* **CPU and memory usage** come from the v2 time series stats API for the cluster (`entityId` is the cluster ID) as percentages. The exporter reads the newest populated 180 second average within `resource_window_minutes`. Compare them with the cluster's own dashboard.
 * **Write throughput** uses the same query as the earlier jsonExporter.py sample (`metricUnitType=5`, 180 second interval) but with `rollupFunction=rate`, so the value is bytes written per second. Compare it with the Cohesity UI.
 * **Open alerts** are requested with `statesList=kOpen` within the last `alerts_lookback_days` days (default 365). Compare the counts with the open alerts in the Cohesity UI.
 * **Protection groups** are requested with `isActive=true` and `isDeleted=false`, so inactive groups are not counted in any protection group metric.

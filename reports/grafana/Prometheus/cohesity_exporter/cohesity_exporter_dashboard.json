@@ -1557,6 +1557,198 @@
     {
       "type": "timeseries",
       "id": 15,
+      "title": "CPU usage % by cluster",
+      "description": "Cluster CPU usage (kCpuUsagePct, kSentryClusterStats), 180 s average, latest point per poll.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "cohesity_cluster_cpu_usage_percent{job=~\"$job\",cluster=~\"$cluster\"}",
+          "legendFormat": "{{cluster}}",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "noValue": "\u2013",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*"
+            },
+            "properties": [
+              {
+                "id": "filterable",
+                "value": false
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 16,
+      "title": "Memory usage % by cluster",
+      "description": "Cluster memory usage (kMemoryUsagePct, kSentryClusterStats), 180 s average, latest point per poll.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "cohesity_cluster_memory_usage_percent{job=~\"$job\",cluster=~\"$cluster\"}",
+          "legendFormat": "{{cluster}}",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "noValue": "\u2013",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*"
+            },
+            "properties": [
+              {
+                "id": "filterable",
+                "value": false
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 17,
       "title": "Open alerts by severity",
       "description": "",
       "datasource": {
@@ -1565,7 +1757,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 34,
         "w": 12,
         "h": 8
       },
@@ -1672,7 +1864,7 @@
     },
     {
       "type": "timeseries",
-      "id": 16,
+      "id": 18,
       "title": "Protection groups by last run status",
       "description": "",
       "datasource": {
@@ -1681,7 +1873,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 26,
+        "y": 34,
         "w": 12,
         "h": 8
       },
@@ -1867,12 +2059,12 @@
     },
     {
       "type": "row",
-      "id": 17,
+      "id": 19,
       "title": "Protection & alert detail",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 34,
+        "y": 42,
         "w": 24,
         "h": 1
       },
@@ -1880,7 +2072,7 @@
     },
     {
       "type": "bargauge",
-      "id": 18,
+      "id": 20,
       "title": "Last run status (all selected clusters)",
       "description": "Protection groups grouped by the status of their latest local backup run. NoRun = group has never run.",
       "datasource": {
@@ -1889,7 +2081,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 43,
         "w": 8,
         "h": 8
       },
@@ -2075,7 +2267,7 @@
     },
     {
       "type": "table",
-      "id": 19,
+      "id": 21,
       "title": "Open alerts by category",
       "description": "",
       "datasource": {
@@ -2084,7 +2276,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 35,
+        "y": 43,
         "w": 16,
         "h": 8
       },
@@ -2203,12 +2395,12 @@
     },
     {
       "type": "row",
-      "id": 20,
+      "id": 22,
       "title": "Exporter health",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 43,
+        "y": 51,
         "w": 24,
         "h": 1
       },
@@ -2216,7 +2408,7 @@
     },
     {
       "type": "stat",
-      "id": 21,
+      "id": 23,
       "title": "Exporter scrape",
       "description": "Whether Prometheus can scrape the exporter (the exporter's own up metric, limited to Cohesity exporter jobs).",
       "datasource": {
@@ -2225,7 +2417,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 44,
+        "y": 52,
         "w": 6,
         "h": 4
       },
@@ -2312,7 +2504,7 @@
     },
     {
       "type": "stat",
-      "id": 22,
+      "id": 24,
       "title": "Failing collectors",
       "description": "Cluster data sources (storage, nodes, throughput, runs, alerts) that failed on the last poll. See cohesity_exporter_collector_success for which.",
       "datasource": {
@@ -2321,7 +2513,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 44,
+        "y": 52,
         "w": 6,
         "h": 4
       },
@@ -2392,7 +2584,7 @@
     },
     {
       "type": "stat",
-      "id": 23,
+      "id": 25,
       "title": "Slowest cluster poll",
       "description": "Longest time the exporter took to collect one cluster on its last poll.",
       "datasource": {
@@ -2401,7 +2593,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 44,
+        "y": 52,
         "w": 6,
         "h": 4
       },
@@ -2477,7 +2669,7 @@
     },
     {
       "type": "stat",
-      "id": 24,
+      "id": 26,
       "title": "Last full pass",
       "description": "Time to poll every cluster once. Clusters are polled one after another, so keep this below the poll interval.",
       "datasource": {
@@ -2486,7 +2678,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 44,
+        "y": 52,
         "w": 6,
         "h": 4
       },
@@ -2554,7 +2746,7 @@
     },
     {
       "type": "timeseries",
-      "id": 25,
+      "id": 27,
       "title": "Refresh duration by cluster",
       "description": "How long the exporter took to collect each cluster on each poll.",
       "datasource": {
@@ -2563,7 +2755,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 56,
         "w": 8,
         "h": 8
       },
@@ -2629,7 +2821,7 @@
     },
     {
       "type": "timeseries",
-      "id": 26,
+      "id": 28,
       "title": "Objects collected",
       "description": "Nodes, protection groups and open alerts read from the selected clusters on each poll. A sudden drop means a collector stopped returning data.",
       "datasource": {
@@ -2638,7 +2830,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 48,
+        "y": 56,
         "w": 8,
         "h": 8
       },
@@ -2749,7 +2941,7 @@
     },
     {
       "type": "timeseries",
-      "id": 27,
+      "id": 29,
       "title": "Full pass vs poll interval",
       "description": "Time to poll all clusters behind each configured target, against the configured poll interval. If the pass exceeds the interval, polls run back to back.",
       "datasource": {
@@ -2758,7 +2950,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 48,
+        "y": 56,
         "w": 8,
         "h": 8
       },
@@ -2864,7 +3056,7 @@
     },
     {
       "type": "table",
-      "id": 28,
+      "id": 30,
       "title": "Failing collectors (detail)",
       "description": "Cluster and collector pairs that failed on the last poll. Empty means every collector succeeded. The error text is in the exporter log.",
       "datasource": {
@@ -2873,7 +3065,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 56,
+        "y": 64,
         "w": 24,
         "h": 5
       },
@@ -2956,12 +3148,12 @@
     },
     {
       "type": "row",
-      "id": 29,
+      "id": 31,
       "title": "Cluster: $cluster",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 61,
+        "y": 69,
         "w": 24,
         "h": 1
       },
@@ -2970,7 +3162,7 @@
     },
     {
       "type": "stat",
-      "id": 30,
+      "id": 32,
       "title": "Status",
       "description": "",
       "datasource": {
@@ -2979,7 +3171,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 62,
+        "y": 70,
         "w": 3,
         "h": 4
       },
@@ -3066,7 +3258,7 @@
     },
     {
       "type": "gauge",
-      "id": 31,
+      "id": 33,
       "title": "Storage used %",
       "description": "",
       "datasource": {
@@ -3075,7 +3267,7 @@
       },
       "gridPos": {
         "x": 3,
-        "y": 62,
+        "y": 70,
         "w": 3,
         "h": 4
       },
@@ -3150,7 +3342,7 @@
     },
     {
       "type": "stat",
-      "id": 32,
+      "id": 34,
       "title": "Free",
       "description": "",
       "datasource": {
@@ -3159,7 +3351,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 62,
+        "y": 70,
         "w": 3,
         "h": 4
       },
@@ -3226,7 +3418,7 @@
     },
     {
       "type": "stat",
-      "id": 33,
+      "id": 35,
       "title": "Nodes down",
       "description": "Total nodes minus nodes that answered the cluster-status request.",
       "datasource": {
@@ -3235,7 +3427,7 @@
       },
       "gridPos": {
         "x": 9,
-        "y": 62,
+        "y": 70,
         "w": 3,
         "h": 4
       },
@@ -3306,7 +3498,7 @@
     },
     {
       "type": "stat",
-      "id": 34,
+      "id": 36,
       "title": "Critical",
       "description": "",
       "datasource": {
@@ -3315,7 +3507,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 62,
+        "y": 70,
         "w": 3,
         "h": 4
       },
@@ -3386,7 +3578,7 @@
     },
     {
       "type": "stat",
-      "id": 35,
+      "id": 37,
       "title": "Warning",
       "description": "",
       "datasource": {
@@ -3395,7 +3587,7 @@
       },
       "gridPos": {
         "x": 15,
-        "y": 62,
+        "y": 70,
         "w": 3,
         "h": 4
       },
@@ -3466,7 +3658,7 @@
     },
     {
       "type": "stat",
-      "id": 36,
+      "id": 38,
       "title": "Failed PGs",
       "description": "",
       "datasource": {
@@ -3475,7 +3667,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 62,
+        "y": 70,
         "w": 3,
         "h": 4
       },
@@ -3546,7 +3738,7 @@
     },
     {
       "type": "stat",
-      "id": 37,
+      "id": 39,
       "title": "Write throughput",
       "description": "",
       "datasource": {
@@ -3555,7 +3747,7 @@
       },
       "gridPos": {
         "x": 21,
-        "y": 62,
+        "y": 70,
         "w": 3,
         "h": 4
       },
@@ -3622,7 +3814,7 @@
     },
     {
       "type": "timeseries",
-      "id": 38,
+      "id": 40,
       "title": "Storage",
       "description": "",
       "datasource": {
@@ -3631,7 +3823,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 74,
         "w": 8,
         "h": 8
       },
@@ -3738,7 +3930,7 @@
     },
     {
       "type": "timeseries",
-      "id": 39,
+      "id": 41,
       "title": "Write throughput",
       "description": "",
       "datasource": {
@@ -3747,7 +3939,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 66,
+        "y": 74,
         "w": 8,
         "h": 8
       },
@@ -3813,7 +4005,7 @@
     },
     {
       "type": "bargauge",
-      "id": 40,
+      "id": 42,
       "title": "Last run status",
       "description": "",
       "datasource": {
@@ -3822,7 +4014,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 66,
+        "y": 74,
         "w": 8,
         "h": 8
       },
@@ -4007,8 +4199,200 @@
       }
     },
     {
+      "type": "timeseries",
+      "id": 43,
+      "title": "CPU usage %",
+      "description": "Cluster CPU usage (kCpuUsagePct, kSentryClusterStats), 180 s average, latest point per poll.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 82,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "cohesity_cluster_cpu_usage_percent{job=~\"$job\",cluster=~\"$cluster\"}",
+          "legendFormat": "CPU",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "noValue": "\u2013",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*"
+            },
+            "properties": [
+              {
+                "id": "filterable",
+                "value": false
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 44,
+      "title": "Memory usage %",
+      "description": "Cluster memory usage (kMemoryUsagePct, kSentryClusterStats), 180 s average, latest point per poll.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 82,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "cohesity_cluster_memory_usage_percent{job=~\"$job\",cluster=~\"$cluster\"}",
+          "legendFormat": "Memory",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "noValue": "\u2013",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*"
+            },
+            "properties": [
+              {
+                "id": "filterable",
+                "value": false
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
       "type": "table",
-      "id": 41,
+      "id": 45,
       "title": "Nodes",
       "description": "Status is UP when the node answered the cluster-status request.",
       "datasource": {
@@ -4017,7 +4401,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 74,
+        "y": 90,
         "w": 24,
         "h": 6
       },

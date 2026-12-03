@@ -42,6 +42,7 @@ DEFAULTS = {
     'request_timeout': 180,       # seconds per Cohesity API call
     'alerts_lookback_days': 365,  # window for /alerts-summary (open alerts only)
     'throughput_window_minutes': 180,
+    'resource_window_minutes': 180,   # window for the CPU / memory usage queries
 }
 
 
@@ -134,6 +135,35 @@ def collect_throughput(cfg, cluster_id):
     return {} if val is None else {'write_throughput': val}
 
 
+def _latest_v2_point(res, metric):
+    """Newest numeric value of one metric from a v2 stats/time-series-stats response, or None."""
+    best_ts, best_val = -1, None
+    for blk in (res or {}).get('timeSeriesStats') or []:
+        if not isinstance(blk, dict) or blk.get('metricName') not in (None, metric):
+            continue
+        for dp in blk.get('dataPoints') or []:
+            val = dp.get('doubleValue', dp.get('int64Value'))
+            ts = dp.get('timestampMsecs', 0)
+            if val is not None and ts >= best_ts:
+                best_ts, best_val = ts, val
+    return best_val
+
+
+def collect_resources(cfg, cluster_id):
+    """Cluster CPU and memory usage (percent): newest populated 180 s average datapoint."""
+    now_ms = int(time.time() * 1000)
+    start_ms = now_ms - cfg['resource_window_minutes'] * 60 * 1000
+    out = {}
+    for key, metric in (('cpu_pct', 'kCpuUsagePct'), ('mem_pct', 'kMemoryUsagePct')):
+        uri = ('stats/time-series-stats?schemaName=kSentryClusterStats&metricNames=%s'
+               '&rollupIntervalSecs=180&rollupFunction=kAverage&entityId=%s'
+               '&startTimeMsecs=%s&endTimeMsecs=%s' % (metric, cluster_id, start_ms, now_ms))
+        val = _latest_v2_point(_get(uri, v=2, timeout=cfg['request_timeout']), metric)
+        if val is not None:
+            out[key] = val
+    return out
+
+
 # When a run has several archival targets, report the most severe status.
 _STATUS_SEVERITY = ['Failed', 'Missed', 'Canceled', 'Canceling', 'Running', 'Accepted',
                     'SucceededWithWarning', 'Skipped', 'Succeeded']
@@ -217,6 +247,7 @@ def collect_cluster(cfg, label_override=None):
         ('storage', lambda: collect_storage(cfg)),
         ('nodes', lambda: collect_nodes(cfg)),
         ('throughput', lambda: collect_throughput(cfg, cluster.get('id'))),
+        ('resources', lambda: collect_resources(cfg, cluster.get('id'))),
         ('runs', lambda: collect_runs(cfg)),
         ('alerts', lambda: collect_alerts(cfg)),
     ]
@@ -400,6 +431,8 @@ class CohesityCollector:
         n_dsk = G('cohesity_node_offline_disks', 'Number of offline disks on the node', labels=['cluster', 'node_id', 'node_ip', 'hostname'])
         n_upg = G('cohesity_node_upgrade_in_progress', '1 if an upgrade is in progress on the node', labels=['cluster', 'node_id', 'node_ip', 'hostname'])
         thr = G('cohesity_cluster_write_throughput_bytes_per_second', 'Most recent cluster write throughput (kNumBytesWritten, 180s rate rollup)', labels=['cluster'])
+        cpu_m = G('cohesity_cluster_cpu_usage_percent', 'Cluster CPU usage in percent (kCpuUsagePct, 180s average, latest point)', labels=['cluster'])
+        mem_m = G('cohesity_cluster_memory_usage_percent', 'Cluster memory usage in percent (kMemoryUsagePct, 180s average, latest point)', labels=['cluster'])
         runs = G('cohesity_protection_groups_by_last_run_status', 'Protection groups grouped by the status of their last run', labels=['cluster', 'status'])
         pg_t = G('cohesity_protection_groups', 'Total protection groups', labels=['cluster'])
         pg_p = G('cohesity_protection_groups_paused', 'Paused protection groups', labels=['cluster'])
@@ -443,6 +476,10 @@ class CohesityCollector:
                     n_upg.add_metric(lv, n['upgrading'])
             if 'write_throughput' in d:
                 thr.add_metric([label], d['write_throughput'])
+            if 'cpu_pct' in d:
+                cpu_m.add_metric([label], d['cpu_pct'])
+            if 'mem_pct' in d:
+                mem_m.add_metric([label], d['mem_pct'])
             if 'run_status' in d:
                 for st, c in sorted(d['run_status'].items()):
                     runs.add_metric([label, st], c)
@@ -459,7 +496,7 @@ class CohesityCollector:
         itv_m.add_metric([], self.interval)
 
         for fam in (up, dur, last, cok, info, total, used, free, nodes, nodes_up, stopped,
-                    n_up, n_mnt, n_rem, n_dsk, n_upg, thr, runs, pg_t, pg_p, alerts, alerts_c, objs_m, cyc_m, itv_m):
+                    n_up, n_mnt, n_rem, n_dsk, n_upg, thr, cpu_m, mem_m, runs, pg_t, pg_p, alerts, alerts_c, objs_m, cyc_m, itv_m):
             yield fam
 
 
