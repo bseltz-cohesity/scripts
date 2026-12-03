@@ -1,5 +1,7 @@
 # Change Log for cohesity/community-automation-samples
 
+* [`2026-12-03`] [pyhesity.py](https://github.com/cohesity/community-automation-samples/tree/main/python/pyhesity) [`Update`] added new Helios endpoints: eu.helios.cohesity.com, uk.helios.cohesity.com
+* [`2026-12-03`] [cohesity-api.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/cohesity-api) [`Update`] added new Helios endpoints: eu.helios.cohesity.com, uk.helios.cohesity.com
 * [`2026-12-01`] [protectVMsByTag.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/protectVMsByTag) [`Update`] optimized API query
 * [`2026-12-01`] [protectVMsByDatastore.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/protectVMsByDatastore) [`Update`] optimized API query
 * [`2026-12-01`] [protectVMsByContainer.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/protectVMsByContainer) [`Update`] optimized API query
