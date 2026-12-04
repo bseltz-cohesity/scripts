@@ -1,5 +1,6 @@
 # Change Log for cohesity/community-automation-samples
 
+* [`2026-12-04`] [restoreOracle-v2.py](https://github.com/cohesity/community-automation-samples/tree/main/oracle/python/restoreOracle-v2) [`Update`] force full/incremental snapshot selection
 * [`2026-12-03`] [pyhesity.py](https://github.com/cohesity/community-automation-samples/tree/main/python/pyhesity) [`Update`] added new Helios endpoints: eu.helios.cohesity.com, uk.helios.cohesity.com
 * [`2026-12-03`] [cohesity-api.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/cohesity-api) [`Update`] added new Helios endpoints: eu.helios.cohesity.com, uk.helios.cohesity.com
 * [`2026-12-01`] [protectVMsByTag.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/protectVMsByTag) [`Update`] optimized API query
