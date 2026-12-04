@@ -2,9 +2,9 @@
 
 [← Back to Customer-Managed](README.md)
 
-Total scripts: **21**
+Total scripts: **22**
 
-## Reporting & Analytics (21)
+## Reporting & Analytics (22)
 
 | Script | Language | Date Last Updated | Use Case |
 | --- | --- | --- | --- |
@@ -18,6 +18,7 @@ Total scripts: **21**
 | [heliosDashboard.py](https://github.com/cohesity/community-automation-samples/tree/main/reports/helios-other/python/heliosDashboard) | Python | 2026-08-27 | This python script builds an HTML health/status dashboard for all clusters connected to Helios, including cluster health, version/upgrade status, node counts, capacity usage, open critical/warning alerts, and protection group status. |
 | [heliosHeatMapReport.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/helios-other/powershell/heliosHeatMapReport) | PowerShell | 2024-11-04 | This script generates an HTML-formatted heatmap report for each Helios-connected cluster. |
 | [heliosJobFailures.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/helios-other/powershell/heliosJobFailures) | PowerShell | 2024-11-04 | This powershell script finds failed job runs |
+| [heliosPrometheusExporter.py](https://github.com/cohesity/community-automation-samples/tree/main/reports/grafana/Prometheus/heliosPrometheusDashboard) | Python | 2026-11-18 | This Grafana dashboard displays the status of all clusters registered to Helios: health, version, patch level, upgrade status, node count, capacity, and open alerts. A small Prometheus exporter queries Helios and Prometheus stores the results, so no API key or sidecar web service is needed in Grafana. |
 | [heliosProtectedObjectReport.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/helios-other/powershell/heliosProtectedObjectReport) | PowerShell | 2025-02-12 | This PowerShell script creates a CSV formatted report of objects protected by all Helios-connected Cohesity clusters |
 | [heliosProtectionDetailsPerObject.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/helios-other/powershell/heliosProtectionDetailsPerObject) | PowerShell | 2024-11-04 | This PowerShell script generates a protection details per object report and writes the output to a CSV file. |
 | [heliosProtectionReport.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/helios-other/powershell/heliosProtectionReport) | PowerShell | 2024-11-04 | This PowerShell script finds errors and warnings for recent job runs. |

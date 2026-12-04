@@ -1,9 +1,9 @@
 # Cohesity Community Automation Samples — Script Catalog
 
-Total scripts: **871**
+Total scripts: **872**
 
 | Deployment Type | Scripts |
 | --- | --- |
 | [Customer-Managed](customer-managed/README.md) | 796 |
-| [CCS (Cohesity Cloud Services)](ccs/README.md) | 65 |
+| [CCS (Cohesity Cloud Services)](ccs/README.md) | 66 |
 | [Helios-Only](helios-only/README.md) | 14 |

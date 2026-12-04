@@ -2,14 +2,15 @@
 
 [← Back to CCS (Cohesity Cloud Services)](README.md)
 
-Total scripts: **21**
+Total scripts: **22**
 
-## Protection & Recovery (21)
+## Protection & Recovery (22)
 
 | Script | Language | Date Last Updated | Use Case |
 | --- | --- | --- | --- |
+| [autoprotectCcsM365MailboxesCSV.ps1](https://github.com/cohesity/community-automation-samples/tree/main/ccs/powershell/autoprotectCcsM365MailboxesCSV) | PowerShell | 2026-11-20 | This PowerShell script turns on auto-protection for all Ccs M365 mailboxes under a registered source, while excluding any mailboxes listed in a CSV file from that auto-protection. |
 | [autoprotectCcsM365Sites.ps1](https://github.com/cohesity/community-automation-samples/tree/main/ccs/powershell/autoprotectCcsM365Sites) | PowerShell | 2026-10-02 | This PowerShell script turns on auto-protection for all Ccs M365 Sharepoint sites under a registered source, while excluding any sites already protected in other regions. |
-| [autoprotectCcsM365SitesCSV.ps1](https://github.com/cohesity/community-automation-samples/tree/main/ccs/powershell/autoprotectCcsM365SitesCSV) | PowerShell | 2026-08-20 | This PowerShell script turns on auto-protection for all Ccs M365 Sharepoint sites under a registered source, while excluding any sites listed in a CSV file from that auto-protection. |
+| [autoprotectCcsM365SitesCSV.ps1](https://github.com/cohesity/community-automation-samples/tree/main/ccs/powershell/autoprotectCcsM365SitesCSV) | PowerShell | 2026-11-20 | This PowerShell script turns on auto-protection for all Ccs M365 Sharepoint sites under a registered source, while excluding any sites listed in a CSV file from that auto-protection. |
 | [ccsM365MailboxExcludedFolders.ps1](https://github.com/cohesity/community-automation-samples/tree/main/ccs/powershell/ccsM365MailboxExcludedFolders) | PowerShell | 2026-01-13 | This powershell script lists the excluded folders for protected M365 mailboxes.. |
 | [downloadCCSM365Files.ps1](https://github.com/cohesity/community-automation-samples/tree/main/ccs/powershell/downloadCCSM365Files) | PowerShell | 2026-07-18 | This PowerShell script searches for a protected M365 OneDrive or SharePoint object in Cohesity Cloud Services (Ccs), locates one or more files/folders within a backup snapshot, and downloads them as a zip file. |
 | [downloadCcsM365MailboxItems.ps1](https://github.com/cohesity/community-automation-samples/tree/main/ccs/powershell/downloadCcsM365MailboxItems) | PowerShell | 2024-11-04 | This powershell script searches for mailbox items in a Ccs M365 Mailbox and downloads them as a PST file. |

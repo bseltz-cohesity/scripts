@@ -2,7 +2,7 @@
 
 [← Back to Customer-Managed](README.md)
 
-Total scripts: **68**
+Total scripts: **69**
 
 ## Cluster & System Administration (1)
 
@@ -18,7 +18,7 @@ Total scripts: **68**
 | [validateServerBackup.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/validateServerBackup) | PowerShell | 2026-11-04 | This PowerShell script validates backups for physical and virtual servers. The script will generate an html report and send it to email recipients. The validation process instructs the cluster to mount the latest backup volume and retrieve a directory listing. If the directory is readable, the backup is considered valid. |
 | [validateServerBackup.py](https://github.com/cohesity/community-automation-samples/tree/main/python/validateServerBackup) | Python | 2024-12-10 | This python script validates backups for physical and virtual servers. The script will generate an html report and send it to email recipients. The validation process instructs the cluster to mount the latest backup volume and retrieve a directory listing. If the directory is readable, the backup is considered valid. |
 
-## Reporting & Analytics (64)
+## Reporting & Analytics (65)
 
 | Script | Language | Date Last Updated | Use Case |
 | --- | --- | --- | --- |
@@ -34,6 +34,7 @@ Total scripts: **68**
 | [clusterProtectionActivities.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/powershell/clusterProtectionActivities) | PowerShell | 2026-09-18 | This PowerShell script generates a protection activities report. |
 | [clusterProtectionRuns.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/powershell/clusterProtectionRuns) | PowerShell | 2026-10-21 | This PowerShell script generates a protection runs report. |
 | [clusterProtectionRuns.py](https://github.com/cohesity/community-automation-samples/tree/main/reports/python/clusterProtectionRuns) | Python | 2026-06-16 | This python script generates a protection runs report. |
+| [cohesity_exporter.py](https://github.com/cohesity/community-automation-samples/tree/main/reports/grafana/Prometheus/cohesity_exporter) | Python | 2026-12-03 | This Grafana dashboard displays the status of any number of Cohesity DataProtect clusters, connected directly or through Helios: storage capacity, node count and status, write throughput, the status of each protection group's last run, and open critical and warning alerts. A small Prometheus exporter queries the clusters and Prometheus stores the results, so no API key or sidecar web service is needed in Grafana. |
 | [consumptionTrend.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/powershell/consumptionTrend) | PowerShell | 2024-11-04 | This PowerShell script reports per-job and per-view storage consumption trends. Output will be saved to an HTML report. |
 | [crowdstrikeReport.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/powershell/crowdstrikeReport) | PowerShell | 2024-11-04 | This powershell generates a report that shows the most recent C-00000291 file that was backed up for each Windows system (physical or virtual) protected by Cohesity. |
 | [crowdstrikeReport.py](https://github.com/cohesity/community-automation-samples/tree/main/reports/python/crowdstrikeReport) | Python | 2024-11-04 | This python script generates a report that shows the most recent C-00000291 file that was backed up for each Windows system (physical or virtual) protected by Cohesity. |

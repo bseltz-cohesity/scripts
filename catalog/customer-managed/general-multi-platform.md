@@ -39,7 +39,7 @@ Total scripts: **32**
 | [unprotectObjects.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/unprotectObjects) | PowerShell | 2024-11-04 | This powershell script removes objects from protection groups. |
 | [unregisterProtectionSource.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/unregisterProtectionSource) | PowerShell | 2024-11-04 | This powershell script unregisters a protection source. |
 | [unregisterSource.py](https://github.com/cohesity/community-automation-samples/tree/main/python/unregisterSource) | Python | 2025-02-26 | This script unregisters protection sources. |
-| [updateJob.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/updateJob) | PowerShell | 2026-06-30 | This script modifies various protection job properties including policy, startTime, timeZone, incremental and full SLAs. |
+| [updateJob.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/updateJob) | PowerShell | 2026-11-18 | This script modifies various protection job properties including policy, startTime, timeZone, incremental and full SLAs. |
 | [updateJobDescriptions.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/updateJobDescriptions) | PowerShell | 2024-11-04 | This powershell script updates protection group descriptions from a CSV file. |
 | [updateJobSettings.py](https://github.com/cohesity/community-automation-samples/tree/main/python/updateJobSettings) | Python | 2024-11-04 | This script updates various common protection group settings, including: |
 

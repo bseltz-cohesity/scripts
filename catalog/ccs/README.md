@@ -2,7 +2,7 @@
 
 [← Back to catalog index](../README.md)
 
-Total scripts: **65**
+Total scripts: **66**
 
 ## Popular Scripts
 
@@ -43,7 +43,7 @@ Total scripts: **65**
 | Sub-Category | Scripts |
 | --- | --- |
 | [General / Multi-Platform](general-multi-platform.md) | 5 |
-| [Microsoft 365](microsoft-365.md) | 21 |
+| [Microsoft 365](microsoft-365.md) | 22 |
 
 ## Physical & Agents
 

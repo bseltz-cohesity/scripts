@@ -87,17 +87,17 @@ Total scripts: **796**
 | --- | --- |
 | [Capacity Reporting](capacity-reporting.md) | 15 |
 | [Custom Reporting DB](custom-reporting-db.md) | 10 |
-| [General Reporting](general-reporting.md) | 68 |
-| [Helios Reporting](helios-reporting.md) | 21 |
+| [General Reporting](general-reporting.md) | 69 |
+| [Helios Reporting](helios-reporting.md) | 22 |
 
 ## Storage & NAS
 
 | Sub-Category | Scripts |
 | --- | --- |
 | [Flashblade (NAS)](flashblade-nas.md) | 3 |
-| [Generic NAS](generic-nas.md) | 16 |
+| [Generic NAS](generic-nas.md) | 15 |
 | [GPFS](gpfs.md) | 7 |
 | [Isilon (NAS)](isilon-nas.md) | 9 |
-| [NetApp (NAS)](netapp-nas.md) | 11 |
+| [NetApp (NAS)](netapp-nas.md) | 10 |
 | [Pure Storage](pure-storage.md) | 4 |
 | [Views & Storage](views-and-storage.md) | 66 |

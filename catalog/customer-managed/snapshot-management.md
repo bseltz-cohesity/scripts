@@ -50,7 +50,7 @@ Total scripts: **40**
 | [fortKnoxLegalHold.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/fortKnoxLegalHold) | PowerShell | 2026-08-25 | Contributed by: Guna Chidambaram |
 | [legalHold.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/legalHold) | PowerShell | 2024-11-04 | This script add or remove legal hold from a protection run. |
 | [legalHold.py](https://github.com/cohesity/community-automation-samples/tree/main/python/legalHold) | Python | 2026-10-07 | This script add or removes legal hold from a specified backup on the cluster. |
-| [legalHoldAll.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/legalHoldAll) | PowerShell | 2026-04-10 | This script add or remove legal hold from all existing backups. |
+| [legalHoldAll.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/legalHoldAll) | PowerShell | 2026-11-19 | This script add or remove legal hold from all existing backups. |
 | [legalHoldAll.py](https://github.com/cohesity/community-automation-samples/tree/main/python/legalHoldAll) | Python | 2025-11-06 | This script add or remote legal hold from all backups on the cluster. |
 | [legalHoldObject.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/legalHoldObject) | PowerShell | 2025-12-05 | This script add or remove legal hold for a specified object. |
 | [legalHoldObject.py](https://github.com/cohesity/community-automation-samples/tree/main/python/legalHoldObject) | Python | 2024-12-13 | This script add or removes legal hold to the specified objects. |
