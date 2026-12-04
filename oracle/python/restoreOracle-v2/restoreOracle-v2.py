@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Restore an Oracle DB Using python"""
 
-# version: 2025-12-12
+# version: 2026-12-04
 
 # import pyhesity wrapper module
 from pyhesity import *
@@ -280,7 +280,7 @@ for object in objects:
     availableJobInfos = sorted(object['latestSnapshotsInfo'], key=lambda o: o['protectionRunStartTimeUsecs'], reverse=True)
     for jobInfo in availableJobInfos:
         snapshots = api('get', 'data-protect/objects/%s/snapshots?protectionGroupIds=%s' % (object['id'], jobInfo['protectionGroupId']), v=2)
-        snapshots = [s for s in snapshots['snapshots'] if s['snapshotTimestampUsecs'] <= desiredPIT]
+        snapshots = [s for s in snapshots['snapshots'] if s['snapshotTimestampUsecs'] <= desiredPIT and s['runType'] != 'kLog']
         if snapshots is not None and len(snapshots) > 0:
             localsnapshots = [s for s in snapshots if s['snapshotTargetType'] == 'Local']
             if localsnapshots is not None and len(localsnapshots) > 0:
