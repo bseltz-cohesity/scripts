@@ -37,12 +37,41 @@ Place both files in a folder together and run the main script like so:
 * -useMBS: (optional) use Microsoft 365 Backup Storage
 * -listDates: (optional) list available recovery dates and exit
 * -recoverDate: (optional) restore latest snashot on or before this date (default is latest backup)
+* -wait: (optional) wait for the restores to complete and report the final status of each
+* -pollSeconds: (optional) seconds between status checks when using -wait (default is 30)
+* -outFile: (optional) path of the CSV report file (default is restoreCcsM365Calendar-<date>.csv in the current directory)
 
 ## Alternate Location Parameters
 
 * -targetSource: (optional) registered M365 protection source to restore to
-* -targetMailbox: (optional) mailbox name to restore t
+* -targetMailbox: (optional) mailbox name to restore to
 * -folderPrefix: (optional) folder prefix when restoring to alternate mailbox
+
+## Restore Status Report
+
+The script writes a CSV report with one row per mailbox, and also displays a summary on the screen. The columns are:
+
+* MailboxName: name of the mailbox
+* SmtpAddress: primary SMTP address of the mailbox
+* Status: final status of the restore (see below)
+* ErrorMessage: error or warning message, if any
+
+When -wait is used, the script polls each restore until it finishes and reports its final status (e.g. Succeeded, SucceededWithWarning, Failed, Canceled). Without -wait, restores that were successfully submitted are reported with a status of Submitted.
+
+Mailboxes that were not restored are also included in the report, with one of these statuses:
+
+* Not Found: the mailbox was not found
+* No Snapshot Available: no snapshot exists (or none on or before -recoverDate)
+* No Calendar Found: no Calendar folder was found in the mailbox
+* Skipped: the mailbox is in a different region than the first mailbox restored and must be restored separately
+* Failed to Submit: the restore request was rejected by the API
+* Unknown: -wait could not retrieve the status of the restore
+
+Example:
+
+```powershell
+./restoreCcsM365Calendar.ps1 -mailboxName user1@mydomain.com, user2@mydomain.com -wait -outFile ./restoreReport.csv
+```
 
 ## Authenticating to Ccs
 

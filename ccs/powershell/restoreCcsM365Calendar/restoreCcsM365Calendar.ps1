@@ -10,7 +10,10 @@ param (
     [Parameter()][switch]$listDates,
     [Parameter()][string]$folderPrefix = 'restore',
     [Parameter()][int]$pageSize = 1000,
-    [Parameter()][switch]$useMBS
+    [Parameter()][switch]$useMBS,
+    [Parameter()][switch]$wait,  # wait for restores to complete and report final status
+    [Parameter()][int]$pollSeconds = 30,  # seconds between status checks when using -wait
+    [Parameter()][string]$outFile = ''  # path of CSV report (default: restoreCcsM365Calendar-<date>.csv)
 )
 
 
@@ -59,17 +62,54 @@ $targetMailboxName = $null
 $targetMailboxId = $null
 $targetParentId = $null
 
+# CSV report file
+if(! $outFile){
+    $outFile = "restoreCcsM365Calendar-$(Get-Date -UFormat '%Y-%m-%d_%H-%M-%S').csv"
+}
+
+# report rows (one per mailbox searched for or restored)
+$report = @()
+# restores submitted and still being tracked (one recovery per mailbox)
+$pendingRestores = @()
+
+# terminal recovery states
+$finishedStates = @('Canceled', 'Succeeded', 'SucceededWithWarning', 'Failed', 'Missed', 'Skipped', 'Partial')
+
+function addReportRow($mailbox, $smtp, $status, $errorMessage=''){
+    $script:report += [PSCustomObject]@{
+        'MailboxName'  = [string]$mailbox
+        'SmtpAddress'  = [string]$smtp
+        'Status'       = [string]$status
+        'ErrorMessage' = [string]$errorMessage
+    }
+}
+
+function getRecoveryMessages($recoveryTask){
+    $msgs = @()
+    if($recoveryTask.PSObject.Properties['errorMessages'] -and $recoveryTask.errorMessages){
+        $msgs += @($recoveryTask.errorMessages)
+    }
+    # include general messages for anything other than a clean success (e.g. warnings)
+    if($recoveryTask.status -ne 'Succeeded' -and $recoveryTask.PSObject.Properties['messages'] -and $recoveryTask.messages){
+        $msgs += @($recoveryTask.messages)
+    }
+    return (($msgs | Where-Object {$_}) -join '; ')
+}
+
 foreach($objName in $objectNames){
     $search = api get -v2 "data-protect/search/objects?searchString=$objName&regionIds=$regionList&o365ObjectTypes=kO365Exchange,kUser&isProtected=true&environments=kO365&includeTenants=true&count=$pageSize"
     $exactMatch = $search.objects | Where-Object name -eq $objName
     if(! $exactMatch){
         Write-Host "$objName not found" -ForegroundColor Yellow
+        addReportRow $objName '' 'Not Found' 'Mailbox not found (check name)'
     }else{
         $x = 0
         foreach($result in $exactMatch | Where-Object {$_.name -eq $objName}){
             $x += 1
+            $thisName = $result.name
+            $thisSmtp = $result.o365Params.primarySMTPAddress
             foreach($objectProtectionInfo in $result.objectProtectionInfos){
-                
+                $snapshotId = $null
                 $objectId = $objectProtectionInfo.objectId
                 $objectRegionId = $objectProtectionInfo.regionId
                 if($selectedRegion -eq $null){
@@ -111,6 +151,7 @@ foreach($objName in $objectNames){
                 }else{
                     if($objectRegionId -ne $selectedRegion){
                         Write-Host "$objName is in a different region than $selectedRegionObject and must be restored separately" -ForegroundColor Yellow
+                        addReportRow $thisName $thisSmtp 'Skipped' "In a different region ($objectRegionId) than $selectedRegionObject ($selectedRegion) and must be restored separately"
                         continue
                     }
                 }
@@ -120,8 +161,8 @@ foreach($objName in $objectNames){
                     $snapshots = api get -v2 "data-protect/objects/$objectId/snapshots?objectActionKeys=kO365Exchange&regionId=$objectRegionId"
                 }
                 
-                $snapshots = $snapshots.snapshots | Sort-Object -Property runStartTimeUsecs -Descending
-                if($snapshots -and $snapshots.Count -gt 0){
+                $snapshots = @($snapshots.snapshots | Sort-Object -Property runStartTimeUsecs -Descending)
+                if($snapshots.Count -gt 0){
                     if($listDates){
                         Write-Host "RecoverDates Available:"
                         $snapshots | Format-Table -Property @{label="Recovery Date"; expression={usecsToDate $_.runStartTimeUsecs}}
@@ -130,12 +171,14 @@ foreach($objName in $objectNames){
                     if($recoverDate){
                         $recoverDateUsecs = dateToUsecs ($recoverDate.AddMinutes(1))
                     
-                        $snapshots = $snapshots | Where-Object runStartTimeUsecs -lt $recoverDateUsecs
-                        if($snapshots -and $snapshots.Count -gt 0){
+                        $snapshots = @($snapshots | Where-Object runStartTimeUsecs -lt $recoverDateUsecs)
+                        if($snapshots.Count -gt 0){
                             $snapshot = $snapshots[0]
                             $snapshotId = $snapshot.id
                         }else{
-                            Write-Host "No snapshots available for $objName"
+                            Write-Host "No snapshots available for $objName" -ForegroundColor Yellow
+                            addReportRow $thisName $thisSmtp 'No Snapshot Available' "No snapshots found on or before $recoverDate"
+                            continue
                         }
                     }else{
                         $snapshot = $snapshots[0]
@@ -164,6 +207,7 @@ foreach($objName in $objectNames){
                         $calendarId = $calendar[0].id
                     }else{
                         Write-Host "No calendar for $objName" -ForegroundColor Yellow
+                        addReportRow $thisName $thisSmtp 'No Calendar Found' 'Calendar folder not found in mailbox'
                         continue
                     }
                     
@@ -210,14 +254,75 @@ foreach($objName in $objectNames){
                         Write-Host "Restoring $objName"
                     }
                     # $restoreParams | toJson
-                    $null = api post -v2 "data-protect/recoveries?regionId=$objectRegionId" $restoreParams
+                    $recovery = api post -v2 "data-protect/recoveries?regionId=$objectRegionId" $restoreParams
+                    if($recovery -and $recovery.id){
+                        if($wait){
+                            $pendingRestores += [PSCustomObject]@{
+                                'MailboxName' = $thisName
+                                'SmtpAddress' = $thisSmtp
+                                'RecoveryId'  = $recovery.id
+                                'RegionId'    = $objectRegionId
+                                'Failures'    = 0
+                            }
+                        }else{
+                            addReportRow $thisName $thisSmtp 'Submitted' ''
+                        }
+                    }else{
+                        Write-Host "Failed to submit restore for $objName" -ForegroundColor Yellow
+                        addReportRow $thisName $thisSmtp 'Failed to Submit' "$($cohesity_api.last_api_error)"
+                    }
                 }else{
-                    Write-Host "No snapshots available for $objName"
+                    Write-Host "No snapshots available for $objName" -ForegroundColor Yellow
+                    addReportRow $thisName $thisSmtp 'No Snapshot Available' 'No snapshots found for this mailbox'
                 }
             }
         }
         if($x -eq 0){
             Write-Host "$objName not found" -ForegroundColor Yellow
+            addReportRow $objName '' 'Not Found' 'Mailbox not found (check name)'
         }
     }
+}
+
+# wait for restores to complete
+if($wait -and $pendingRestores.Count -gt 0){
+    Write-Host "Waiting for $($pendingRestores.Count) restore(s) to complete..."
+    $maxFailures = 10  # consecutive failed status checks before giving up on a restore
+    while($pendingRestores.Count -gt 0){
+        Start-Sleep $pollSeconds
+        $stillPending = @()
+        foreach($restore in $pendingRestores){
+            $recoveryTask = api get -v2 "data-protect/recoveries/$($restore.RecoveryId)?includeTenants=true&regionId=$($restore.RegionId)" -quiet
+            if(! $recoveryTask){
+                $restore.Failures += 1
+                if($restore.Failures -ge $maxFailures){
+                    Write-Host "$($restore.MailboxName): unable to get restore status" -ForegroundColor Yellow
+                    addReportRow $restore.MailboxName $restore.SmtpAddress 'Unknown' "Unable to get status of recovery $($restore.RecoveryId): $($cohesity_api.last_api_error)"
+                }else{
+                    $stillPending += $restore
+                }
+                continue
+            }
+            $restore.Failures = 0
+            $status = $recoveryTask.status
+            if($status -in $finishedStates){
+                $errorMessage = getRecoveryMessages $recoveryTask
+                $color = 'Green'
+                if($status -ne 'Succeeded'){ $color = 'Yellow' }
+                Write-Host "$($restore.MailboxName): $status" -ForegroundColor $color
+                addReportRow $restore.MailboxName $restore.SmtpAddress $status $errorMessage
+            }else{
+                $stillPending += $restore
+            }
+        }
+        $pendingRestores = @($stillPending)
+    }
+}
+
+# summary
+if($report.Count -gt 0){
+    Write-Host "`nSummary:"
+    $report | Format-Table -Property MailboxName, SmtpAddress, Status, ErrorMessage -AutoSize | Out-String -Width 4096 | Write-Host
+    $report | Export-Csv -Path $outFile -NoTypeInformation
+    Write-Host "Report saved to $outFile"
 }
