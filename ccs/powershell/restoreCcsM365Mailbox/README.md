@@ -37,6 +37,12 @@ Place both files in a folder together and run the main script like so:
 * -useMBS:  (optional) use Microsoft 365 Backup Storage
 * -region: specify region (e.g. us-east-2)
 
+## Monitoring and Reporting Parameters
+
+* -wait: (optional) wait for the restores to complete and report the final status of each
+* -pollSeconds: (optional) seconds between status checks when using -wait (default is 30)
+* -outFile: (optional) path of the CSV report file (default is restoreCcsM365Mailbox-<date>.csv in the current directory)
+
 ## Alternate Location Parameters
 
 * -source: (optional) registered M365 protection source of mailbox to restore
@@ -44,6 +50,30 @@ Place both files in a folder together and run the main script like so:
 * -targetMailbox: (optional) mailbox name to restore to
 * -recoverDate: (optional) restore latest snashot on or before this date (default is latest backup)
 * -folderPrefix: (optional) folder prefix when restoring to alternate mailbox (default is 'restore')
+
+## Restore Status Report
+
+The script writes a CSV report with one row per mailbox, and also displays a summary on the screen. The columns are:
+
+* MailboxName: name of the mailbox
+* SmtpAddress: primary SMTP address of the mailbox
+* Status: final status of the restore (see below)
+* ErrorMessage: error or warning message, if any
+
+When -wait is used, the script polls each restore until it finishes and reports its final status (e.g. Succeeded, SucceededWithWarning, Failed, Canceled). Without -wait, restores that were successfully submitted are reported with a status of Submitted.
+
+Mailboxes that were not restored are also included in the report, with one of these statuses:
+
+* Not Found: the mailbox was not found (or was not found in the specified -source)
+* No Snapshot Available: no snapshot exists (or none on or before -recoverDate)
+* Failed to Submit: the restore request was rejected by the API
+* Unknown: -wait could not retrieve the status of the restore
+
+Example:
+
+```powershell
+./restoreCcsM365Mailbox.ps1 -region us-east-2 -mailboxName user1@mydomain.com, user2@mydomain.com -wait -outFile ./restoreReport.csv
+```
 
 ## Authenticating to Ccs
 
