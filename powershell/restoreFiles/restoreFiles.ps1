@@ -93,9 +93,37 @@ if($restorePath){
 # $files = [string[]]$files | ForEach-Object {("/" + $_.Replace('\','/').replace(':','')).Replace('//','/')}
 $files = [string[]]$files | ForEach-Object {("/" + $_.Replace(':\','/').Replace('\','/')).Replace('//','/')}
 
-# find source and target server
+# find backups for source server
+$searchResults = api get "/searchvms?vmName=$sourceServer"
+$searchResults = $searchResults.vms | Where-Object {$_.vmDocument.objectName -eq $sourceServer}
+if($registeredSource){
+    $searchResults = $searchResults | Where-Object {$_.registeredSource.displayName -eq $registeredSource}
+}
+
+# narrow search by job name
+if($jobName){
+    $altJobName = "Old Name: $jobName"
+    $altJobName2 = "$jobName \(Old Name:"
+    $searchResults = $searchResults | Where-Object {($_.vmDocument.jobName -eq $jobName) -or ($_.vmDocument.jobName -match $altJobName) -or ($_.vmDocument.jobName -match $altJobName2)}
+}
+
+if(!$searchResults){
+    if($jobName){
+        Write-Host "$sourceServer is not protected by $jobName" -ForegroundColor Yellow
+    }else{
+        Write-Host "$sourceServer is not protected" -ForegroundColor Yellow
+    }
+    exit 1
+}
+
+$searchResult = ($searchResults | sort-object -property @{Expression={$_.vmDocument.versions[0].snapshotTimestampUsecs}; Ascending = $False})[0]
+
+$doc = $searchResult.vmDocument
+$sourceEntity = $doc.objectId.entity
+
+# find target server
 $entities = api get "/entitiesOfType?environmentTypes=kFlashblade&environmentTypes=kGenericNas&environmentTypes=kGPFS&environmentTypes=kIsilon&environmentTypes=kNetapp&environmentTypes=kPhysical&flashbladeEntityTypes=kFileSystem&genericNasEntityTypes=kHost&gpfsEntityTypes=kFileset&isilonEntityTypes=kMountPoint&netappEntityTypes=kVolume&physicalEntityTypes=kHost&physicalEntityTypes=kWindowsCluster"
-$targetEntity = $entities | Where-Object displayName -eq $targetServer
+$targetEntity = $entities | Where-Object {$_.displayName -eq $targetServer -and $_.type -eq $sourceEntity.type}
 if($registeredTarget){
     $foundTarget = $false
     $targetSource = api get "protectionSources/rootNodes?allUnderHierarchy=false&environments=kNetapp&environments=kIsilon&environments=kGenericNas&environments=kFlashBlade&environments=kGPFS&environments=kElastifile" | Where-Object {$_.protectionSource.name -eq $registeredTarget}
@@ -127,33 +155,6 @@ if(!$targetEntity){
     exit 1
 }
 
-# find backups for source server
-$searchResults = api get "/searchvms?vmName=$sourceServer"
-$searchResults = $searchResults.vms | Where-Object {$_.vmDocument.objectName -eq $sourceServer}
-if($registeredSource){
-    $searchResults = $searchResults | Where-Object {$_.registeredSource.displayName -eq $registeredSource}
-}
-
-# narrow search by job name
-if($jobName){
-    $altJobName = "Old Name: $jobName"
-    $altJobName2 = "$jobName \(Old Name:"
-    $searchResults = $searchResults | Where-Object {($_.vmDocument.jobName -eq $jobName) -or ($_.vmDocument.jobName -match $altJobName) -or ($_.vmDocument.jobName -match $altJobName2)}
-}
-
-if(!$searchResults){
-    if($jobName){
-        Write-Host "$sourceServer is not protected by $jobName" -ForegroundColor Yellow
-    }else{
-        Write-Host "$sourceServer is not protected" -ForegroundColor Yellow
-    }
-    exit 1
-}
-
-$searchResult = ($searchResults | sort-object -property @{Expression={$_.vmDocument.versions[0].snapshotTimestampUsecs}; Ascending = $False})[0]
-
-$doc = $searchResult.vmDocument
-$sourceEntity = $doc.objectId.entity
 
 # find requested version
 $independentRestores = $True
