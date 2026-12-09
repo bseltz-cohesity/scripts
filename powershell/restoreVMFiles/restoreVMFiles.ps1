@@ -1,4 +1,4 @@
-# 2023-01-26
+# 2026-12-09
 # process commandline arguments
 [CmdletBinding()]
 param (
@@ -21,6 +21,7 @@ param (
     [Parameter()][string]$vmUser, # user name for vmtools 
     [Parameter()][string]$vmPwd, # password for vm tools
     [Parameter()][string]$restorePath, # alternate path to restore files
+    [Parameter()][switch]$appendSourcePath, # append source path to restorePath (avoids filename collisions)
     [Parameter()][ValidateSet('ExistingAgent','AutoDeploy','VMTools')][string]$restoreMethod = 'AutoDeploy',
     [Parameter()][switch]$wait, # wait for completion and report status
     [Parameter()][switch]$showVersions, # show available run dates
@@ -112,6 +113,11 @@ if($fileNames){
 }
 if($files.Length -eq 0){
     Write-Host "No files selected for restore"
+    exit 1
+}
+
+if($appendSourcePath -and !$restorePath){
+    Write-Host "-restorePath is required when using -appendSourcePath" -ForegroundColor Yellow
     exit 1
 }
 
@@ -324,6 +330,7 @@ if($targetVM){
 }
 
 # find files for restore
+$restoreItems = @()
 foreach($file in $files){
     if($noIndex -eq $True){
         if($file[-1] -eq '/'){
@@ -331,7 +338,7 @@ foreach($file in $files){
         }else{
             $isDirectory = $false
         }
-        $restoreParams.$paramName.recoverFileAndFolderParams.filesAndFolders += @{
+        $restoreItems += @{
             "absolutePath" = $file;
             "isDirectory" = $isDirectory
         }
@@ -360,7 +367,7 @@ foreach($file in $files){
                 $isDirectory = $false
                 $absolutePath = "{0}/{1}" -f $thisFile[0].path, $thisFile[0].name
             }
-            $restoreParams.$paramName.recoverFileAndFolderParams.filesAndFolders += @{
+            $restoreItems += @{
                 "absolutePath" = $absolutePath;
                 "isDirectory" = $isDirectory
             }
@@ -368,11 +375,54 @@ foreach($file in $files){
     }
 }
 
-# perform restore
-if($restoreParams.$paramName.recoverFileAndFolderParams.filesAndFolders.Count -gt 0){
+if($restoreItems.Count -eq 0){
+    Write-Host "No files found for restore" -ForegroundColor Yellow
+    exit 1
+}
+
+# group items by source path (one restore per source path when -appendSourcePath is used)
+$restoreGroups = [ordered]@{}
+foreach($item in $restoreItems){
+    $sourceDir = ''
+    if($appendSourcePath){
+        $trimmed = $item.absolutePath.TrimEnd('/')
+        $sourceDir = $trimmed.Substring(0, $trimmed.LastIndexOf('/'))
+    }
+    if(! $restoreGroups.Contains($sourceDir)){
+        $restoreGroups[$sourceDir] = @()
+    }
+    $restoreGroups[$sourceDir] += $item
+}
+
+# perform restore(s)
+$groupNum = 0
+foreach($sourceDir in $restoreGroups.Keys){
+    $groupNum += 1
+    $thisRestorePath = $restorePath
+    if($appendSourcePath){
+        # append source path to restore path, using the path separator style of restorePath
+        $subPath = $sourceDir.Trim('/')
+        if($restorePath -match '\\'){
+            $thisRestorePath = ($restorePath.TrimEnd('\') + '\' + $subPath.Replace('/','\')).TrimEnd('\')
+        }else{
+            $thisRestorePath = ($restorePath.TrimEnd('/') + '/' + $subPath).TrimEnd('/')
+        }
+        if($targetVM){
+            $restoreParams.$paramName.recoverFileAndFolderParams.$targetParamName.newTargetConfig.absolutePath = $thisRestorePath
+        }else{
+            $restoreParams.$paramName.recoverFileAndFolderParams.$targetParamName.originalTargetConfig.alternatePath = $thisRestorePath
+        }
+        $restoreParams.name = "RestoreFiles_$($taskString)_$($dateString)_$groupNum"
+    }
+    $restoreParams.$paramName.recoverFileAndFolderParams.filesAndFolders = @($restoreGroups[$sourceDir])
+
     $restoreTask = api post 'data-protect/recoveries' $restoreParams -v2
     $restoreTaskId = $restoreTask.id
-    Write-Host "Restoring Files..."
+    if($appendSourcePath){
+        Write-Host "Restoring Files to $thisRestorePath..."
+    }else{
+        Write-Host "Restoring Files..."
+    }
     if($wait){
         while($restoreTask.status -eq "Running"){
             Start-Sleep 5
@@ -384,6 +434,4 @@ if($restoreParams.$paramName.recoverFileAndFolderParams.filesAndFolders.Count -g
             Write-Host "Restore $($restoreTask.status): $($restoreTask.messages -join ', ')" -ForegroundColor Yellow
         }
     }
-}else{
-    Write-Host "No files found for restore" -ForegroundColor Yellow
 }

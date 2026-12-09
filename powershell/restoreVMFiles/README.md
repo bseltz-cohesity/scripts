@@ -56,6 +56,7 @@ Place both files in a folder together and run the main script like so:
 * -fileNames: (optional) file /path/names to restore (comma separated)
 * -fileList: (optional) text file of file path/names to restore (one per line)
 * -restorePath: (optional) path to restore files on targetServer
+* -appendSourcePath: (optional) append source path of files to restorePath
 * -restoreMethod: (optional) ExistingAgent, AutoDeploy, or VMTools (default is AutoDeploy)
 * -vmUser: (optional) required for VMware AutoDeploy and VMTools restore methods, e.g. mydomain.net\myuser
 * -vmPwd: (optional) will be prompted if required and omitted
