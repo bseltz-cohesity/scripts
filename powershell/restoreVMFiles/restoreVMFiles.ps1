@@ -281,7 +281,7 @@ if($targetVM){
             Write-Host "AHV source $ahvSource not found" -ForegroundColor Yellow
             exit 1
         }
-        $source = api get "protectionSources?id=$($source.protectionSource.id)"
+        $source = api get "protectionSources?id=$($sources.protectionSource.id)"
         $vmid = getObjectId $targetVM $source
         if(!$vmid){
             Write-Host "VM $targetVM not found" -ForegroundColor Yellow
