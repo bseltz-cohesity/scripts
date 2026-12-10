@@ -4,6 +4,8 @@ Warning: this code is provided on a best effort basis and is not in any way offi
 
 This Grafana dashboard displays the status of any number of Cohesity DataProtect clusters, connected directly or through Helios: storage capacity, node count and status, write throughput, the status of each protection group's last run, and open critical and warning alerts. A small Prometheus exporter queries the clusters and Prometheus stores the results, so no API key or sidecar web service is needed in Grafana.
 
+![dashboard](../../../../images/cohesity-exporter-1.png)
+
 The dashboard is driven by Grafana variables (data source, exporter job and cluster), so one dashboard covers the whole fleet, and a per-cluster section repeats once for each cluster you select.
 
 ## Get the Files
