@@ -1,5 +1,7 @@
 # Change Log for cohesity/community-automation-samples
 
+* [`2026-12-14`] [cloneVM.py](https://github.com/cohesity/community-automation-samples/tree/main/python/cloneVM) [`New`] python version of cloneVM script
+* [`2026-12-14`] [storageReport.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/powershell/storageReport) [`Update`] added helios report fallback mode
 * [`2026-12-14`] [restoreOracle-v2.py](https://github.com/cohesity/community-automation-samples/tree/main/oracle/python/restoreOracle-v2) [`Update`] fixed edge case KeyError: 'containerDatabaseInfo'
 * [`2026-12-14`] [restoreCcsM365Team.ps1](https://github.com/cohesity/community-automation-samples/tree/main/ccs/powershell/restoreCcsM365Team) [`Update`] added wait loop and CSV report
 * [`2026-12-14`] [restoreCcsM365Site.ps1](https://github.com/cohesity/community-automation-samples/tree/main/ccs/powershell/restoreCcsM365Site) [`Update`] added wait loop and CSV report
