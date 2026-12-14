@@ -117,14 +117,16 @@ if(! $restore){
         if($helios){
             heliosCluster $sourceCluster
         }else{
-            apiauth -vip $sourceCluster -username $sourceUser -domain $sourceDomain -apiKeyAuthentication $useApiKeys -mfaCode $mfaCode -quiet
-        }        
+            apiauth -vip $sourceCluster -username $sourceUser -domain $sourceDomain -apiKeyAuthentication $useApiKeys -mfaCode $mfaCode # -quiet
+        }
         
-        $cluster = api get cluster
-        if($cluster.name -ne $sourceCluster){
+        # exit on failed authentication
+        if(!$cohesity_api.authorized){
             Write-Host "Not connected to $sourceCluster" -ForegroundColor Yellow
             exit 1
         }
+
+        $cluster = api get cluster
         
         # check cluster version
         checkClusterVersion
@@ -148,11 +150,13 @@ if($helios){
     apiauth -vip $targetCluster -username $targetUser -domain $targetDomain -apiKeyAuthentication $useApiKeys -mfaCode $mfaCode -quiet
 }
 
-$cluster = api get cluster
-if($cluster.name -ne $targetCluster){
+# exit on failed authentication
+if(!$cohesity_api.authorized){
     Write-Host "Not connected to $targetCluster" -ForegroundColor Yellow
     exit 1
 }
+
+$cluster = api get cluster
 
 # check cluster version
 checkClusterVersion
