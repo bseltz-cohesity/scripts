@@ -11,47 +11,23 @@ param (
     [Parameter()][string]$mfaCode = $null,
     [Parameter()][array]$clusterName = $null,
     [Parameter()][switch]$includeArchives,              # include archive stats
+    [Parameter()][switch]$useHeliosReporting,           # force Helios reporting data source
     [Parameter()][ValidateSet('KiB','MiB','GiB','TiB','MB','GB','TB')][string]$unit = 'MiB',
     [Parameter()][string]$smtpServer, # outbound smtp server '192.168.1.95'
     [Parameter()][string]$smtpPort = 25, # outbound smtp port
     [Parameter()][array]$sendTo, # send to address
-    [Parameter()][string]$sendFrom, # send from address
-    [Parameter()][ValidateSet('light', 'dark')][string]$theme = 'dark',
-    [Parameter()][switch]$show # open the html report when done
+    [Parameter()][string]$sendFrom # send from address
 )
 
 # source the cohesity-api helper code
 . $(Join-Path -Path $PSScriptRoot -ChildPath cohesity-api.ps1)
-
-# report colors (same palette as the other chart/report scripts)
-if($theme -eq 'dark'){
-    $uiBg = '#0f1115'
-    $uiCard = '#1a1d24'
-    $uiBorder = '#2a2e37'
-    $uiText = '#c3c7cc'
-    $uiMuted = '#9aa1a9'
-    $uiHeading = '#d3d6da'
-    $uiHeaderRow = '#20242c'
-    $uiZebra = '#1e222a'
-    $uiLogoBg = '#ffffff'
-}else{
-    $uiBg = '#e8ebef'
-    $uiCard = '#f3f4f6'
-    $uiBorder = '#d3d7dd'
-    $uiText = '#1b1f24'
-    $uiMuted = '#5b6470'
-    $uiHeading = '#30363d'
-    $uiHeaderRow = '#e4e7ec'
-    $uiZebra = '#eaedf1'
-    $uiLogoBg = 'transparent'
-}
 
 $conversion = @{'Kib' = 1024; 'MiB' = 1024 * 1024; 'GiB' = 1024 * 1024 * 1024; 'TiB' = 1024 * 1024 * 1024 * 1024; 'MB' = 1000 * 1000; 'GB' = 1000 * 1000 * 1000; 'TB' = 1000 * 1000 * 1000}
 function toUnits($val){
     return "{0:n1}" -f ($val/($conversion[$unit]))
 }
 
-function processStats($stats, $name, $environment, $location, $tenant, $sd){
+function processStats($stats, $name, $environment, $location, $tenant, $sd, $reportingRow = $null){
     $rs = ''
     $sdName = ''
     if($sd){
@@ -83,11 +59,27 @@ function processStats($stats, $name, $environment, $location, $tenant, $sd){
     }else{
         $reduction = 0
     }
+
+    # Next Gen clusters: override the zeroed fields with Helios reporting values
+    if($reportingRow){
+        $dataIn = $reportingRow.dataIngestedRetainedBytes
+        $consumedBytes = $reportingRow.scResiliencyBytes
+        $dataWritten = $reportingRow.scRetainedBytes
+        $dedup = [math]::Round($reportingRow.dedupRatio,1)
+        $compression = [math]::Round($reportingRow.compressionRatio,1)
+        $reduction = [math]::Round($reportingRow.dataReduction,1)
+    }
+
     $consumption = toUnits $consumedBytes
     $logical = toUnits $logicalBytes
     $dataInUnits = toUnits $dataIn
     $dataWrittenUnits = toUnits $dataWritten
     $uniqueUnits = toUnits $uniquBytes
+
+    # uniquePhysicalDataBytes has no equivalent in Helios reporting
+    if($reportingRow){
+        $uniqueUnits = '-'
+    }
 
     Write-Host ("{0,35}: {1,11:f2} {2}" -f $name, $consumption, $unit)
 
@@ -106,7 +98,7 @@ function processStats($stats, $name, $environment, $location, $tenant, $sd){
                                              $reduction,
                                              $sdName,
                                              $rs | Out-File -FilePath $csvFile -Append
-    return ("<tr><td>{0}</td>
+    return ("<td>{0}</td>
     <td>{1}</td>
     <td>{2}</td>
     <td>{3}</td>
@@ -155,7 +147,7 @@ $consumption = toUnits $storageConsumed
                                          '',
                                          '',
                                          '' | Out-File -FilePath $csvFile -Append
-return ("<tr><td>{0}</td>
+return ("<td>{0}</td>
 <td>{1}</td>
 <td>{2}</td>
 <td>{3}</td>
@@ -196,28 +188,48 @@ function reportStorage(){
     
     $title = "Storage Report for $($cluster.name)"
     
-    $html = @"
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-    body { margin: 0; background: $uiBg; }
-    table { font-family: Arial, Helvetica, sans-serif; color: $uiText; font-size: 0.75em; border-collapse: collapse; width: 100%; }
-    th { text-align: left; vertical-align: bottom; padding: 8px 6px; background: $uiHeaderRow; color: $uiHeading; font-weight: 600; border-bottom: 1px solid $uiBorder; }
-    td { text-align: left; vertical-align: top; padding: 6px; border-bottom: 1px solid $uiBorder; }
-    td:first-child { word-break: break-word; overflow-wrap: anywhere; }
-    tr:nth-child(even) td { background: $uiZebra; }
-    td:nth-child(n+6):nth-child(-n+13), th:nth-child(n+6):nth-child(-n+13) { text-align: right; }
-</style>
-</head>
-<body style="margin:0; background:$uiBg;">
-<div style="background:$uiBg; padding:16px; font-family:Arial, Helvetica, sans-serif; color:$uiText;">
-<div style="display:inline-block; background:$uiLogoBg; padding:8px 12px; border-radius:6px;">
-"@
-    $html += '
+    $html = '<html>
+    <head>
+        <style>
+            p {
+                color: #555555;
+                font-family:Arial, Helvetica, sans-serif;
+            }
+            span {
+                color: #555555;
+                font-family:Arial, Helvetica, sans-serif;
+            }
+            
+    
+            table {
+                font-family: Arial, Helvetica, sans-serif;
+                color: #333333;
+                font-size: 0.75em;
+                border-collapse: collapse;
+                width: 100%;
+            }
+    
+            tr {
+                border: 1px solid #F1F1F1;
+            }
+    
+            td,
+            th {
+                width: 13%;
+                text-align: left;
+                padding: 6px;
+            }
+    
+            tr:nth-child(even) {
+                background-color: #F1F1F1;
+            }
+        </style>
+    </head>
+    <body>
+        
+        <div style="margin:15px;">
                 <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAARgAAAAoCAMAAAASXRWnAAAC8VBMVE
                 WXyTz///+XyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyT
-                yXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyT
                 yXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyT
                 yXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyT
                 yXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyTyXyT
@@ -235,7 +247,7 @@ function reportStorage(){
                 WWl5iZmpucnZ6foKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr/AwcLDxMXGx8jJysvMzc
                 7Q0dLT1NXW19jZ2tvc3d7f4OHi4+Xm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+drbbjAAACOZJRE
                 FUaIHtWmlcVUUUv6alIgpiEGiZZIpiKu2i4obhUgipmGuihuZWiYmkRBu4JJVappaG5VJRUWrllq
-                ZWivtWVuIWllHwShRI51PvnjP33pk7M1d579Gn/j8+zDnnf2b5v3tnu2g1/ocUmvuPRasx83cVu1
+                ZWirtWVuIWllHwShRI51PvnjP33pk7M1d579Gn/j8+zDnnf2b5v3tnu2g1/ocUmvuPRasx83cVu1
                 zFB5endtWUCHgoM/+0y1V64sOZcXVlhMDpWXdLM+PmPnmdZTVJeLCPiL6Jd9jT6nfo2y+hH4vE/h
                 Fcj6bP6uhcqxvxfYzOdsxOb6gYm39qdrRmE6bBxB2EQWHOXfLBvVvMsIqWdBEYzYvcgWRJ6nS3f5
                 +/YSWXEQVeYJPqpXx5XkaaalFuOu22h2E5UVkrIadaAyXFXTwbKh1cw0J3bCgvzFO/CRWtuk3IjP
@@ -251,12 +263,12 @@ function reportStorage(){
                 rzEz6wN0ryWyY2tlU1TML6CENDDdtHwswCQpqaYKLqwmg/Y5/7mo5O6Niil1GYOPQMkOab8MMN5Q
                 fSIO5Mjxumj4T5To+X3gDlsUuXvQV4e0nOyEg70wNhInDUZfWp7Y8rbBnsy1EYnKI3SdMt4AxDu2
                 kHfRmjqekbYWrrBwuSD+V3CIc9k7jJwRNhtCewqnXUpAtgHBggjP8l8EQpO4hYB6xsRfQ4ROdQyz
-                fChELHZuvFaGLHsWiW6okwdBtKEsHoj8YKDIEwuLf7Udk/RL2/FINFPAbRvdTyjTA3/6PHM/Vioi
+                fCNELHZuvFaGLHsWiW6okwdBtKEsHoj8YKDIEwuLf7Udk/RL2/FINFPAbRvdTyjTA3/6PHM/Vioi
                 AMITMYqkfCNMDJ4aJ+mgwAJjlXC0MgTKbjo2AAd/OHVeHQSj1cQedvFKamwGoqEeYpZZMBJXp8iV
                 4MPCNR5mWL6pEwWi9i/pybsWgcS0GYfHD1V/YPMQZYi5Vx3HLcjwYKk9I7nkdcmkSY9x/gSQnx5j
                 r4ox7HQ3D4nkvlFwEXyk1lzJ2nh8JouVjP49pELEw2AiDMCfDdp8xGzASWeun8AOIJrDAqXO2sdC
                 GeEnAXQG+tQpuEAUIad3/uF8ps4qUw1+NqWjIEp9lvzAAIg5NHc2U2Yh6wRirj8yE+2hfCkMtBSB
-                hh664JP9zhkI2Gw0NhtPvZZisamX4QBtbvypvV2YDFkPuIMj4X4mPR8FIY0h4J9XGvLbs3GY9EYx
+                hh664LP9zhkI2Gw0NhtPvZZisamX4QBtbvypvV2YDFkPuIMj4X4mPR8FIY0h4J9XGvLbs3GY9EYx
                 fuqTBaGtMqs5GzhLlytX03PhGPKuOvQNw3T0ypselagPYrkvbwNVtBLY+F0faYra5mvCAMvrD3OG
                 W78TywnlbGcQf2MBreCfOzeRprUIGeYynCmx4Ac/B5uvJ5LkzoFdrqSdYLwuC14NVWJZy31avStx
                 DvgAYKM6pbLx5dpkiEWdqmPYeoqFpWrb1NtY4fPAQ4fHQb3g+tAXekt8Jow2gD3EUsCIPTqtPp3+
@@ -265,44 +277,40 @@ function reportStorage(){
                 wRBpf+8ZwPT9c4Ma+/SgfxNsol7vN1tMYeGx8DfSmMdl1GoU0Y2LjjS0Z3lN4IM1spDL6t9MCtxK
                 3IypUG4TMVKTRMnwqjabV6ZeVtK9i9S0fBnny8QsXTPl2tqkcYnDit3QOLO1KHG0V6TTdQwkrFUL
                 Jh+1gYGfA8eoZa1SOMfrOr4zsxKcnt/pyWW9AHub3AisXAb6bjPxBmMyQvpVY1CUPPUmSD/Wszbp
-                jHUGsRsspibawkqlhv01P9wryITRq3a9UkjHlBVsR9GemAM4e1Vza+IOWwAoYto97Zlq8qwjzj3G
-                0pwldikysNR3UJo42mgyNfD6pDY7F5hs88OQZXUs/5LGM/E5ljfKXdztRbFWFyAkPsaOxvpQS1im
-                jBITxiaO4/2OSVgGoXRnvZUIH8smHetPR566wlcpXFjzGdZO+KjKmZq8zPuOSon4fCVJSU2VHx60
-                wjI6OEqGEdY6pPGC1T1Tq3V+5UqmBtYXWh18yiMDGcMMMUdekYgpQRDhT2UhQ/dCiE2X0twkxQCa
-                MNKJY1XtyPr+WWDdI+PsuztoGztdAHXL6WUGukw6ALkPKJmnF5OFPxRnAJv0QYuA/Y3TwW2FW2Ca
-                OFrRFbXxMm1PP0nwJrXw8bB7/RiF82W4LfOFa0dRDmDaTMVRK2cv+nh10X/oXLD64sdzgLg2eleM
-                5n+x+8Tu9wg3Yt6yyrqFH6Ea6LXyQJFFjlMiW5S93+YlPsl5TDPkbHGLxfGi7J58ehtdO9MzQBcN
-                HXXaEIRZB+GCvgv9sL/7UZNGjhzlMlLtefhdsXDG6kqRCd9tnh8y5X6dmC3NHS83a73LX2/4lATN
-                64iLlEjZk8aaIETyZb3Rw9Y3oah/Rp42KDhHqj3v18hKy9AZ+u6Sjzs6g/e1NGbd5Vo8a/916SKO
-                8LK0YAAAAASUVORK5CYII=" style="width:180px; display:block;">'
-    $html += @"
-</div>
-<h1 style="font-size:20px; font-weight:600; margin:16px 0 4px 0; color:$uiHeading; font-family:Arial, Helvetica, sans-serif;">$title</h1>
-<div style="color:$uiMuted; font-size:13px; margin-bottom:20px; font-family:Arial, Helvetica, sans-serif;">$date</div>
-<div style="background:$uiCard; border:1px solid $uiBorder; border-radius:8px; overflow-x:auto;">
-<table>
-<tr>
-<th>Job/View Name</th>
-<th>Tenant</th>
-<th>Environment</th>
-<th>Origination</th>
-<th>Storage Target</th>
-<th>$unit Logical</th>
-<th>$unit Ingested</th>
-<th>$unit Consumed</th>
-<th>$unit Written</th>
-<th>$unit Unique</th>
-<th>Dedup Ratio</th>
-<th>Compression</th>
-<th>Reduction</th>
-<th>Storage Domain</th>
-<th>Resiliency Setting</th>
-</tr>
-"@
+                jHUGsRsapdbbcztUk5bDPkbHGLxfGi7J58ehtdO9MzQBcNHXXaEIRZB+GCvgv9sL/7UZNGjhzlMl
+                Lt4rC5v5bYdqB2gRMHxPUp3txXpTqOBQHwtgNx61vWPO0TNO91y8l1JvJSs9Wy2XeOmwTNrsNRnL
+                kJ8Dv1IAAAAASUVORK5CYII=" style="width:180px">
+            <p style="margin-top: 15px; margin-bottom: 15px;">
+                <span style="font-size:1.3em;">'
+    
+    $html += $title
+    $html += '</span>
+    <span style="font-size:1em; text-align: right; padding-right: 2px; float: right;">'
+    $html += $date
+    $html += "</span>
+    </p>
+    <table>
+    <tr>
+        <th>Job/View Name</th>
+        <th>Tenant</th>
+        <th>Environment</th>
+        <th>Origination</th>
+        <th>Storage Target</th>
+        <th>$unit Logical</th>
+        <th>$unit Ingested</th>
+        <th>$unit Consumed</th>
+        <th>$unit Written</th>
+        <th>$unit Unique</th>
+        <th>Dedup Ratio</th>
+        <th>Compression</th>
+        <th>Reduction</th>
+        <th>Storage Domain</th>
+        <th>Resiliency Setting</th>
+    </tr>"
     
     "Job/View Name,Tenant,Environment,Origination,Storage Target,$unit Logical,$unit Ingested,$unit Consumed,$unit Written,$unit Unique,Dedup Ratio,Compression,Reduction,Storage Domain,Resiliency Setting" | Out-File -FilePath $csvFile
     
-    $jobs = api get "protectionJobs?allUnderHierarchy=true&onlyReturnBasicSummary=true"
+    $jobs = api get protectionJobs?allUnderHierarchy=true
     $vaults = api get vaults | Where-Object {$_.usageType -eq 'kArchival'}
     
     $nowMsecs = [int64]((dateToUsecs) / 1000)
@@ -362,6 +370,37 @@ function reportStorage(){
     }
     $localStats['statsList'] = @($localStats['statsList'] + $viewJobStats.statsList)
 
+    # Next Gen (Azure-native) clusters return zeros from stats/consumers for
+    # storageConsumedBytes / dataInBytes / dataWrittenBytes / uniquePhysicalDataBytes.
+    # When that is detected, pull the equivalent values from the Helios reporting API.
+    $reportingRows = $null
+    $needsReporting = $useHeliosReporting -or (@($localStats.statsList | Where-Object {$_.stats.storageConsumedBytes -gt 0}).Count -eq 0)
+    if($needsReporting -and $USING_HELIOS){
+        Write-Host "  Local stats returned zeros, falling back to Helios reporting..."
+        $reportingFilters = @(
+            @{'attribute' = 'date'; 'filterType' = 'TimeRange'; 'timeRangeFilterParams' = @{'dateRange' = 'Last7Days'; 'lowerBound' = $null; 'upperBound' = $null}}
+        )
+        if($cluster.PSObject.Properties['incarnationId']){
+            $reportingFilters = @(
+                @{'attribute' = 'systemId'; 'filterType' = 'Systems'; 'systemsFilterParams' = @{'systemIds' = @("$($cluster.id):$($cluster.incarnationId)"); 'systemNames' = @($cluster.name)}}
+            ) + $reportingFilters
+        }
+        $reportingBody = @{
+            'filters' = $reportingFilters
+            'sort' = $null
+            'timezone' = 'America/New_York'
+            'limit' = @{'size' = 10000}
+        }
+        $reportingResult = api post "components/400/preview" $reportingBody -reportingV2
+        if($reportingResult -and $reportingResult.component.data){
+            $reportingRows = @($reportingResult.component.data | Where-Object {$_.groupId -like "$($cluster.id):*"})
+            Write-Host "  Helios reporting returned $($reportingRows.Count) protection groups"
+            # scRetainedBytes maps to dataWrittenBytes (validated against a working cluster)
+        }else{
+            Write-Host "  Helios reporting returned no data" -ForegroundColor Yellow
+        }
+    }
+
     foreach($job in $jobs | Sort-Object -Property name){
         $sd = $null
         if($job.viewBoxid){
@@ -377,8 +416,12 @@ function reportStorage(){
         if($job.policyId.split(':')[0] -eq $cluster.id){
             $stats = $localStats.statsList | Where-Object {$_.id -eq $job.id -or $_.name -eq $job.name}
             if($stats){
+                $reportingRow = $null
+                if($reportingRows){
+                    $reportingRow = $reportingRows | Where-Object {$_.groupName -eq $job.name} | Select-Object -First 1
+                }
                 foreach($stat in $stats){
-                    $html += processStats $stat $job.name $job.environment.subString(1) 'Local' $tenant $sd
+                    $html += processStats $stat $job.name $job.environment.subString(1) 'Local' $tenant $sd $reportingRow
                 }
             }
         }
@@ -462,8 +505,7 @@ function reportStorage(){
         }
     }
 
-    $html += "</table>
-    </div>
+    $html += "</table>                
     </div>
     </body>
     </html>"
@@ -472,19 +514,6 @@ function reportStorage(){
 
     Write-Host "`n  saving report as storageReport_$($cluster.name)_$fileDate.html"
     Write-Host "  also as csv file $csvFile"
-
-    if($show){
-        $htmlPath = (Resolve-Path -Path "storageReport_$($cluster.name)_$fileDate.html").Path
-        try{
-            Invoke-Item -Path $htmlPath
-        }catch{
-            try{
-                Start-Process -FilePath $htmlPath
-            }catch{
-                Write-Host "  unable to automatically open $htmlPath - please open it manually" -ForegroundColor Yellow
-            }
-        }
-    }
 
     if($smtpServer -and $sendTo -and $sendFrom){
         Write-Host "`nsending report to $([string]::Join(", ", $sendTo))`n"
