@@ -255,7 +255,8 @@ for object in objects:
             print('--targetcdb is required when restoring a PDB to an alternate location')
             exit(1)
     else:
-        if object['oracleParams']['databaseEntityInfo']['containerDatabaseInfo']['pluggableDatabaseList'] is not None:
+        if 'containerDatabaseInfo' in object['oracleParams']['databaseEntityInfo'] and object['oracleParams']['databaseEntityInfo']['containerDatabaseInfo'] is not None and \
+            'pluggableDatabaseList' in object['oracleParams']['databaseEntityInfo']['containerDatabaseInfo'] and object['oracleParams']['databaseEntityInfo']['containerDatabaseInfo']['pluggableDatabaseList'] is not None:
             isCDB = True
             # granularRestore = True
             pdblist = object['oracleParams']['databaseEntityInfo']['containerDatabaseInfo']['pluggableDatabaseList']
