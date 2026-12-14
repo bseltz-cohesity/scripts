@@ -36,12 +36,39 @@ Place both files in a folder together and run the main script like so:
 * -source: registered M365 protection source to restore from
 * -region: specify region to find source and team(s)
 * -pageSize: (optional) limit number of objects returned pr page (default is 1000)
+* -wait: (optional) wait for the restores to complete and report the final status of each
+* -pollSeconds: (optional) seconds between status checks when using -wait (default is 30)
+* -outFile: (optional) path of the CSV report file (default is restoreCcsM365Team-<date>.csv in the current directory)
 
 ## Alternate Location Parameters
 
 * -targetSource: (optional) registered M365 protection source to restore to
 * -targetTeam: (optional) target team to restore to
 * -recoverDate: (optional) restore latest snashot on or before this date (default is latest backup)
+
+## Restore Status Report
+
+The script writes a CSV report with one row per team, and also displays a summary on the screen. The columns are:
+
+* TeamName: name of the team
+* Status: final status of the restore (see below)
+* ErrorMessage: error or warning message, if any
+
+When -wait is used, the script polls each restore until it finishes and reports its final status (e.g. Succeeded, SucceededWithWarning, Failed, Canceled). Without -wait, restores that were successfully submitted are reported with a status of Submitted.
+
+Teams that were not restored are also included in the report, with one of these statuses:
+
+* Not Found: the team was not found (or was not found in the specified -source and -region)
+* No Snapshot Available: no snapshot exists (or none on or before -recoverDate)
+* Skipped: the team is in a different region than the first team restored and must be restored separately
+* Failed to Submit: the restore request was rejected by the API
+* Unknown: -wait could not retrieve the status of the restore
+
+Example:
+
+```powershell
+./restoreCcsM365Team.ps1 -teamName team1, team2 -source mydomain.onmicrosoft.com -region azure-centralus -wait -outFile ./restoreReport.csv
+```
 
 ## Authenticating to Ccs
 
