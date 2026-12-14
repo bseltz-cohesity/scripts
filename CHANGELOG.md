@@ -1,5 +1,6 @@
 # Change Log for cohesity/community-automation-samples
 
+* [`2026-12-14`] [copyCerts.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/copyCerts) [`Update`] authentication bug fix
 * [`2026-12-14`] [cloneVM.py](https://github.com/cohesity/community-automation-samples/tree/main/python/cloneVM) [`New`] python version of cloneVM script
 * [`2026-12-14`] [storageReport.ps1](https://github.com/cohesity/community-automation-samples/tree/main/reports/powershell/storageReport) [`Update`] added helios report fallback mode
 * [`2026-12-14`] [restoreOracle-v2.py](https://github.com/cohesity/community-automation-samples/tree/main/oracle/python/restoreOracle-v2) [`Update`] fixed edge case KeyError: 'containerDatabaseInfo'
