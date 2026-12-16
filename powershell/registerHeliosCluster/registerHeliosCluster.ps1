@@ -34,7 +34,7 @@ param (
     # (optional columns: clusterUsername, clusterDomain, clusterUseApiKey)
     [Parameter()][string]$csvFile,
     # direct cluster authentication (defaults for all clusters)
-    [Parameter()][string]$clusterUsername = 'admin',
+    [Parameter()][string]$clusterUsername,
     [Parameter()][string]$clusterDomain = 'local',
     [Parameter()][string]$clusterPassword,
     [Parameter()][switch]$clusterUseApiKey,
@@ -116,6 +116,10 @@ if($csvFile){
         if("$($row.clusterUsername)".Trim()){ $rowUsername = "$($row.clusterUsername)".Trim() }
         $rowDomain = $clusterDomain
         if("$($row.clusterDomain)".Trim()){ $rowDomain = "$($row.clusterDomain)".Trim() }
+        if($doRegister -and ! $rowUsername){
+            addResult $label 'skipped: no cluster username (add a clusterUsername column or use -clusterUsername)'
+            continue
+        }
         $rowUseApiKey = $clusterUseApiKey.IsPresent
         if("$($row.clusterUseApiKey)".Trim()){ $rowUseApiKey = parseBool $row.clusterUseApiKey }
         $targets += [PSCustomObject]@{
@@ -134,6 +138,10 @@ if($csvFile){
     }
     if($doRegister -and ! $clusterVip){
         Write-Host "-clusterVip is required with -refreshRegistration or -register" -ForegroundColor Yellow
+        exit 1
+    }
+    if($doRegister -and ! $clusterUsername){
+        Write-Host "-clusterUsername is required with -refreshRegistration or -register" -ForegroundColor Yellow
         exit 1
     }
     $label = $clusterName

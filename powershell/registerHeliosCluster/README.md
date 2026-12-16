@@ -48,7 +48,7 @@ To unregister and register as separate steps:
 ./registerHeliosCluster.ps1 -unregister -clusterName mycluster
 
 # step 2: register
-./registerHeliosCluster.ps1 -register -clusterVip 10.1.1.100 -clusterName mycluster
+./registerHeliosCluster.ps1 -register -clusterVip 10.1.1.100 -clusterUsername admin -clusterName mycluster
 ```
 
 ## Multiple Clusters
@@ -66,7 +66,7 @@ The CSV file requires these columns (as needed by the workflow you chose):
 
 and may include these optional columns, which override the -clusterUsername, -clusterDomain and -clusterUseApiKey parameters for that row:
 
-* clusterUsername
+* clusterUsername (required for -refreshRegistration and -register, either in the CSV file or using -clusterUsername for all clusters)
 * clusterDomain
 * clusterUseApiKey (true or false)
 
@@ -123,7 +123,7 @@ If anything fails after the cluster has been unregistered, the script says so. I
 * -csvFile: (optional) CSV file of clusters to process (see Multiple Clusters, use instead of -clusterName and -clusterVip)
 * -clusterName: name of the cluster as shown in Helios (required for -refreshRegistration and -unregister)
 * -clusterVip: IP or FQDN of the cluster, used to connect directly to the cluster (required for -refreshRegistration and -register)
-* -clusterUsername: (optional) name of user to connect to the cluster (default is admin)
+* -clusterUsername: name of user to connect to the cluster (required for -refreshRegistration and -register)
 * -clusterDomain: (optional) domain of user to connect to the cluster (default is local)
 * -clusterPassword: (optional) will use cached password or prompt for password
 * -clusterUseApiKey: (optional) use API key for authentication to the cluster
