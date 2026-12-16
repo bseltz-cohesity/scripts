@@ -1,5 +1,6 @@
 # Change Log for cohesity/community-automation-samples
 
+* [`2026-12-16`] [registerHeliosCluster.py](https://github.com/cohesity/community-automation-samples/tree/main/python/registerHeliosCluster) [`New`] register, unregister, or refreshRegistration of Helios clusters
 * [`2026-12-16`] [registerHeliosCluster.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/registerHeliosCluster) [`New`] register, unregister, or refreshRegistration of Helios clusters
 * [`2026-12-16`] [addLocalUser.py](https://github.com/cohesity/community-automation-samples/tree/main/python/addLocalUser) [`Update`] modernized authentication
 * [`2026-12-14`] [copyCerts.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/copyCerts) [`Update`] authentication bug fix
