@@ -1,9 +1,11 @@
 # . . . . . . . . . . . . . . . . . . .
-#  Re-register a Cohesity cluster with Helios
+#  Re-register one or more Cohesity clusters with Helios
 #
 #  -refreshRegistration : unregister -> wait -> new claim token -> register
 #  -unregister          : unregister only (and wait for removal)
 #  -register            : new claim token -> register only
+#
+#  Use -clusterName / -clusterVip for one cluster, or -csvFile for many
 # . . . . . . . . . . . . . . . . . . .
 
 # process commandline arguments
@@ -24,10 +26,14 @@ param (
     [Parameter()][switch]$refreshRegistration,
     [Parameter()][switch]$unregister,
     [Parameter()][switch]$register,
-    # cluster name in Helios (required for -refreshRegistration and -unregister)
+    # one cluster: name in Helios (required for -refreshRegistration and -unregister)
     [Parameter()][string]$clusterName,
-    # direct cluster authentication (required for -refreshRegistration and -register)
+    # one cluster: direct connection (required for -refreshRegistration and -register)
     [Parameter()][string]$clusterVip,
+    # many clusters: CSV with columns clusterName, clusterVip
+    # (optional columns: clusterUsername, clusterDomain, clusterUseApiKey)
+    [Parameter()][string]$csvFile,
+    # direct cluster authentication (defaults for all clusters)
     [Parameter()][string]$clusterUsername = 'admin',
     [Parameter()][string]$clusterDomain = 'local',
     [Parameter()][string]$clusterPassword,
@@ -49,163 +55,285 @@ if($workflowCount -ne 1){
 $doUnregister = $refreshRegistration -or $unregister
 $doRegister = $refreshRegistration -or $register
 
-if($doUnregister -and ! $clusterName){
-    Write-Host "-clusterName is required with -refreshRegistration or -unregister" -ForegroundColor Yellow
-    exit 1
-}
-if($doRegister -and ! $clusterVip){
-    Write-Host "-clusterVip is required with -refreshRegistration or -register" -ForegroundColor Yellow
-    exit 1
-}
-
 # source the cohesity-api helper code
 . $(Join-Path -Path $PSScriptRoot -ChildPath cohesity-api.ps1)
 
-# preflight: confirm we can authenticate to the cluster BEFORE we change anything
-if($doRegister){
-    Write-Host "Preflight: authenticating to $clusterVip..."
-    apiauth -vip $clusterVip -username $clusterUsername -domain $clusterDomain -passwd $clusterPassword -apiKeyAuthentication $clusterUseApiKey.IsPresent -mfaCode $clusterMfaCode -noPromptForPassword $noPrompt -quiet
-    if(!$cohesity_api.authorized){
-        Write-Host "Preflight failed: not authenticated to $clusterVip. Nothing has been changed." -ForegroundColor Yellow
-        exit 1
+# build the list of clusters to process ======================
+$targets = @()
+$results = @()
+
+function addResult($name, $status){
+    $script:results += [PSCustomObject]@{
+        'Cluster' = $name;
+        'Result' = $status
     }
-    Write-Host "Preflight OK"
 }
 
-# authenticate to Helios =====================================
-# (no cluster is selected, calls must go to Helios itself)
-apiauth -vip $vip -username $username -domain $domain -passwd $password -apiKeyAuthentication $useApiKey -mfaCode $mfaCode -sendMfaCode $emailMfaCode -heliosAuthentication $helios -tenant $tenant -noPromptForPassword $noPrompt
-
-# exit on failed authentication
-if(!$cohesity_api.authorized){
-    Write-Host "Not authenticated" -ForegroundColor Yellow
-    exit 1
-}
-# end authentication =========================================
-
-# unregister workflow ========================================
-if($doUnregister){
-
-    # find the cluster in Helios
-    $connectedClusters = api get -mcm clusters/connectionStatus
-    $thisCluster = @($connectedClusters | Where-Object {$_.name -eq $clusterName})
-    if($thisCluster.Count -eq 0){
-        Write-Host "Cluster $clusterName not found (or not connected) in Helios" -ForegroundColor Yellow
-        exit 1
-    }
-    if($thisCluster.Count -gt 1){
-        Write-Host "More than one cluster named $clusterName found in Helios" -ForegroundColor Yellow
-        exit 1
-    }
-    $thisCluster = $thisCluster[0]
-    $clusterId = $thisCluster.clusterId
-    $clusterIncarnationId = $thisCluster.clusterIncarnationId
-    if(! $clusterId -or ! $clusterIncarnationId){
-        Write-Host "Could not determine clusterId / clusterIncarnationId for $clusterName" -ForegroundColor Yellow
-        exit 1
-    }
-
-    # unregister the cluster
-    Write-Host "Unregistering $clusterName ($clusterId) from $vip..."
-    $unregisterParams = @{
-        'clusterUids' = @(
-            @{
-                'clusterId' = $clusterId;
-                'clusterIncarnationId' = $clusterIncarnationId
-            }
-        )
-    }
-    $null = api post mcm/clusters/registrations $unregisterParams
-    if($cohesity_api.last_api_error -ne 'OK'){
-        Write-Host "Unregister failed: $($cohesity_api.last_api_error)" -ForegroundColor Yellow
-        exit 1
-    }
-
-    # wait for the cluster to disappear from Helios
-    Write-Host "Waiting for $clusterName to disappear from Helios..."
-    $waitStart = Get-Date
-    $gone = $False
-    while($True){
-        $status = api get -mcm clusters/connectionStatus -quiet
-        if($cohesity_api.last_api_error -eq 'OK'){
-            if(! (@($status) | Where-Object {$_.clusterId -eq $clusterId})){
-                $gone = $True
-                break
-            }
-        }
-        if(((Get-Date) - $waitStart).TotalSeconds -ge $timeoutSeconds){
-            break
-        }
-        Start-Sleep -Seconds $pollSeconds
-    }
-    if(! $gone){
-        Write-Host "Timed out after $timeoutSeconds seconds waiting for $clusterName to be removed from Helios" -ForegroundColor Yellow
-        exit 1
-    }
-    Write-Host "$clusterName is no longer registered" -ForegroundColor Green
+function parseBool($value){
+    return ("$value".Trim().ToLower() -in @('true', 'yes', 'y', '1'))
 }
 
-# register workflow ==========================================
-if($doRegister){
-
-    # generate a new claim token (expires in 15 minutes)
-    if(! $tokenName){
-        if($clusterName){
-            $tokenName = "$clusterName $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
-        }else{
-            $tokenName = "$clusterVip $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
-        }
-    }
-    $claim = api post -v2 mcm/claim-tokens @{'name' = $tokenName; 'clusterProvider' = 'kMCMCohesity'}
-    if(! $claim -or ! $claim.token){
-        Write-Host "Failed to create claim token: $($cohesity_api.last_api_error)" -ForegroundColor Yellow
-        if($refreshRegistration){
-            Write-Host "The cluster is currently UNREGISTERED. Re-run with -register to finish." -ForegroundColor Yellow
-        }
+if($csvFile){
+    if($clusterName -or $clusterVip){
+        Write-Host "Use either -csvFile or -clusterName/-clusterVip, not both" -ForegroundColor Yellow
         exit 1
     }
-    $registrationToken = $claim.token
-
-    # authenticate directly to the cluster
-    # (authenticate again: the Helios session replaced the preflight session)
-    apiauth -vip $clusterVip -username $clusterUsername -domain $clusterDomain -passwd $clusterPassword -apiKeyAuthentication $clusterUseApiKey.IsPresent -mfaCode $clusterMfaCode -noPromptForPassword $noPrompt
-    if(!$cohesity_api.authorized){
-        Write-Host "Not authenticated to $clusterVip" -ForegroundColor Yellow
-        Write-Host "Claim token (expires in 15 minutes):`n$registrationToken" -ForegroundColor Yellow
+    if(! (Test-Path -Path $csvFile -PathType Leaf)){
+        Write-Host "CSV file $csvFile not found" -ForegroundColor Yellow
         exit 1
     }
-
-    # join Helios using the claim token
-    # retry while the cluster still reports that it is registered
-    # (Helios may list the cluster as removed before the cluster is ready to register again)
-    # after an unregister, give the cluster time to settle before the first attempt
-    if($doUnregister){
-        Write-Host "Waiting $pollSeconds seconds before registering..."
-        Start-Sleep -Seconds $pollSeconds
+    $rows = @(Import-Csv -Path $csvFile)
+    if($rows.Count -eq 0){
+        Write-Host "CSV file $csvFile contains no rows" -ForegroundColor Yellow
+        exit 1
     }
-    Write-Host "Registering $clusterVip to Helios..."
-    $registerStart = Get-Date
-    while($True){
-        $null = api post -v2 helios-registration @{'registrationToken' = $registrationToken} -quiet
-        $registerError = $cohesity_api.last_api_error
-        if($registerError -eq 'OK'){
-            break
-        }
-        if($registerError -match 'already registered' -and ((Get-Date) - $registerStart).TotalSeconds -lt $registerRetrySeconds){
-            Write-Host "Cluster still reports that it is registered, retrying in $pollSeconds seconds..."
-            Start-Sleep -Seconds $pollSeconds
+    $columns = @($rows[0].PSObject.Properties.Name)
+    if($doUnregister -and 'clusterName' -notin $columns){
+        Write-Host "CSV file must have a clusterName column" -ForegroundColor Yellow
+        exit 1
+    }
+    if($doRegister -and 'clusterVip' -notin $columns){
+        Write-Host "CSV file must have a clusterVip column" -ForegroundColor Yellow
+        exit 1
+    }
+    $rowNumber = 1
+    foreach($row in $rows){
+        $rowNumber += 1
+        $rowName = "$($row.clusterName)".Trim()
+        $rowVip = "$($row.clusterVip)".Trim()
+        $label = $rowName
+        if(! $label){ $label = $rowVip }
+        if(! $label){ $label = "CSV row $rowNumber" }
+        if($doUnregister -and ! $rowName){
+            addResult $label 'skipped: clusterName is empty'
             continue
         }
-        break
-    }
-    if($registerError -ne 'OK'){
-        if($registerError.Contains('"message":')){
-            $registerError = (ConvertFrom-Json $registerError).message
+        if($doRegister -and ! $rowVip){
+            addResult $label 'skipped: clusterVip is empty'
+            continue
         }
-        Write-Host "Registration failed: $registerError" -ForegroundColor Yellow
-        Write-Host "Claim token (expires in 15 minutes):`n$registrationToken" -ForegroundColor Yellow
+        $rowUsername = $clusterUsername
+        if("$($row.clusterUsername)".Trim()){ $rowUsername = "$($row.clusterUsername)".Trim() }
+        $rowDomain = $clusterDomain
+        if("$($row.clusterDomain)".Trim()){ $rowDomain = "$($row.clusterDomain)".Trim() }
+        $rowUseApiKey = $clusterUseApiKey.IsPresent
+        if("$($row.clusterUseApiKey)".Trim()){ $rowUseApiKey = parseBool $row.clusterUseApiKey }
+        $targets += [PSCustomObject]@{
+            'Name' = $rowName;
+            'Label' = $label;
+            'Vip' = $rowVip;
+            'Username' = $rowUsername;
+            'Domain' = $rowDomain;
+            'UseApiKey' = $rowUseApiKey
+        }
+    }
+}else{
+    if($doUnregister -and ! $clusterName){
+        Write-Host "-clusterName is required with -refreshRegistration or -unregister" -ForegroundColor Yellow
         exit 1
     }
-    Write-Host "Registration submitted to Helios" -ForegroundColor Green
+    if($doRegister -and ! $clusterVip){
+        Write-Host "-clusterVip is required with -refreshRegistration or -register" -ForegroundColor Yellow
+        exit 1
+    }
+    $label = $clusterName
+    if(! $label){ $label = $clusterVip }
+    $targets += [PSCustomObject]@{
+        'Name' = $clusterName;
+        'Label' = $label;
+        'Vip' = $clusterVip;
+        'Username' = $clusterUsername;
+        'Domain' = $clusterDomain;
+        'UseApiKey' = $clusterUseApiKey.IsPresent
+    }
+}
+
+# authenticate to a cluster, directly
+function connectToCluster($target, [switch]$quiet){
+    $null = apiauth -vip $target.Vip -username $target.Username -domain $target.Domain -passwd $clusterPassword -apiKeyAuthentication $target.UseApiKey -mfaCode $clusterMfaCode -noPromptForPassword $noPrompt -quiet:$quiet
+    return ($cohesity_api.authorized -eq $True)
+}
+
+# authenticate to Helios
+# (no cluster is selected, calls must go to Helios itself)
+function connectToHelios(){
+    $null = apiauth -vip $vip -username $username -domain $domain -passwd $password -apiKeyAuthentication $useApiKey -mfaCode $mfaCode -sendMfaCode $emailMfaCode -heliosAuthentication $helios -tenant $tenant -noPromptForPassword $noPrompt
+    return ($cohesity_api.authorized -eq $True)
+}
+
+# process one cluster, returns 'OK' or a failure message =====
+function processCluster($target){
+
+    $thisName = $target.Name
+
+    # authenticate to Helios
+    if(! (connectToHelios)){
+        return 'failed: not authenticated to Helios'
+    }
+
+    # unregister workflow ====================================
+    if($doUnregister){
+
+        # find the cluster in Helios
+        $connectedClusters = api get -mcm clusters/connectionStatus
+        $thisCluster = @($connectedClusters | Where-Object {$_.name -eq $thisName})
+        if($thisCluster.Count -eq 0){
+            Write-Host "Cluster $thisName not found (or not connected) in Helios" -ForegroundColor Yellow
+            return 'failed: not found (or not connected) in Helios'
+        }
+        if($thisCluster.Count -gt 1){
+            Write-Host "More than one cluster named $thisName found in Helios" -ForegroundColor Yellow
+            return 'failed: more than one cluster with this name in Helios'
+        }
+        $thisCluster = $thisCluster[0]
+        $thisClusterId = $thisCluster.clusterId
+        $thisIncarnationId = $thisCluster.clusterIncarnationId
+        if(! $thisClusterId -or ! $thisIncarnationId){
+            Write-Host "Could not determine clusterId / clusterIncarnationId for $thisName" -ForegroundColor Yellow
+            return 'failed: could not determine clusterId / clusterIncarnationId'
+        }
+
+        # unregister the cluster
+        Write-Host "Unregistering $thisName ($thisClusterId) from $vip..."
+        $unregisterParams = @{
+            'clusterUids' = @(
+                @{
+                    'clusterId' = $thisClusterId;
+                    'clusterIncarnationId' = $thisIncarnationId
+                }
+            )
+        }
+        $null = api post mcm/clusters/registrations $unregisterParams
+        if($cohesity_api.last_api_error -ne 'OK'){
+            Write-Host "Unregister failed: $($cohesity_api.last_api_error)" -ForegroundColor Yellow
+            return "failed: unregister failed ($($cohesity_api.last_api_error))"
+        }
+
+        # wait for the cluster to disappear from Helios
+        Write-Host "Waiting for $thisName to disappear from Helios..."
+        $waitStart = Get-Date
+        $gone = $False
+        while($True){
+            $status = api get -mcm clusters/connectionStatus -quiet
+            if($cohesity_api.last_api_error -eq 'OK'){
+                if(! (@($status) | Where-Object {$_.clusterId -eq $thisClusterId})){
+                    $gone = $True
+                    break
+                }
+            }
+            if(((Get-Date) - $waitStart).TotalSeconds -ge $timeoutSeconds){
+                break
+            }
+            Start-Sleep -Seconds $pollSeconds
+        }
+        if(! $gone){
+            Write-Host "Timed out after $timeoutSeconds seconds waiting for $thisName to be removed from Helios" -ForegroundColor Yellow
+            return 'failed: timed out waiting for removal from Helios (unregister was requested)'
+        }
+        Write-Host "$thisName is no longer registered" -ForegroundColor Green
+    }
+
+    # register workflow ======================================
+    if($doRegister){
+
+        # generate a new claim token (expires in 15 minutes)
+        $thisTokenName = $tokenName
+        if(! $thisTokenName){
+            $thisTokenName = "$($target.Label) $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
+        }
+        $claim = api post -v2 mcm/claim-tokens @{'name' = $thisTokenName; 'clusterProvider' = 'kMCMCohesity'}
+        if(! $claim -or ! $claim.token){
+            Write-Host "Failed to create claim token: $($cohesity_api.last_api_error)" -ForegroundColor Yellow
+            if($refreshRegistration){
+                Write-Host "$thisName is currently UNREGISTERED. Re-run with -register to finish." -ForegroundColor Yellow
+                return 'failed: claim token not created, cluster is UNREGISTERED (re-run with -register)'
+            }
+            return 'failed: claim token not created'
+        }
+        $registrationToken = $claim.token
+
+        # authenticate directly to the cluster
+        # (authenticate again: the Helios session replaced the preflight session)
+        if(! (connectToCluster $target)){
+            Write-Host "Not authenticated to $($target.Vip)" -ForegroundColor Yellow
+            Write-Host "Claim token (expires in 15 minutes):`n$registrationToken" -ForegroundColor Yellow
+            if($doUnregister){
+                return 'failed: not authenticated to cluster, cluster is UNREGISTERED (re-run with -register)'
+            }
+            return 'failed: not authenticated to cluster'
+        }
+
+        # after an unregister, give the cluster time to settle before the first attempt
+        if($doUnregister){
+            Write-Host "Waiting $pollSeconds seconds before registering..."
+            Start-Sleep -Seconds $pollSeconds
+        }
+        Write-Host "Registering $($target.Vip) to Helios..."
+
+        # retry while the cluster still reports that it is registered
+        # (Helios may list the cluster as removed before the cluster is ready to register again)
+        $registerStart = Get-Date
+        while($True){
+            $null = api post -v2 helios-registration @{'registrationToken' = $registrationToken} -quiet
+            $registerError = $cohesity_api.last_api_error
+            if($registerError -eq 'OK'){
+                break
+            }
+            if($registerError -match 'already registered' -and ((Get-Date) - $registerStart).TotalSeconds -lt $registerRetrySeconds){
+                Write-Host "Cluster still reports that it is registered, retrying in $pollSeconds seconds..."
+                Start-Sleep -Seconds $pollSeconds
+                continue
+            }
+            break
+        }
+        if($registerError -ne 'OK'){
+            if($registerError.Contains('"message":')){
+                $registerError = (ConvertFrom-Json $registerError).message
+            }
+            Write-Host "Registration failed: $registerError" -ForegroundColor Yellow
+            Write-Host "Claim token (expires in 15 minutes):`n$registrationToken" -ForegroundColor Yellow
+            if($doUnregister){
+                return "failed: registration failed, cluster is UNREGISTERED (re-run with -register): $registerError"
+            }
+            return "failed: registration failed: $registerError"
+        }
+        Write-Host "Registration submitted to Helios" -ForegroundColor Green
+    }
+    return 'OK'
+}
+
+# preflight: confirm we can authenticate to every cluster BEFORE we change anything
+$readyTargets = @()
+if($doRegister){
+    foreach($target in $targets){
+        Write-Host "Preflight: authenticating to $($target.Vip)..."
+        if(connectToCluster $target -quiet){
+            $readyTargets += $target
+        }else{
+            Write-Host "Preflight failed: not authenticated to $($target.Vip). Nothing has been changed for $($target.Label)." -ForegroundColor Yellow
+            addResult $target.Label 'skipped: preflight failed (nothing changed)'
+        }
+    }
+    if($readyTargets.Count -gt 0){
+        Write-Host "Preflight OK for $($readyTargets.Count) of $($targets.Count) cluster(s)"
+    }
+}else{
+    $readyTargets = $targets
+}
+
+# process each cluster
+foreach($target in $readyTargets){
+    Write-Host "`n=== $($target.Label) ===" -ForegroundColor Cyan
+    $status = @(processCluster $target)[-1]
+    addResult $target.Label $status
+}
+
+# summary ====================================================
+if($results.Count -gt 1){
+    Write-Host "`nSummary:"
+    $results | Format-Table -AutoSize -Wrap
+}
+if(@($results | Where-Object {$_.Result -ne 'OK'}).Count -gt 0){
+    exit 1
 }
 exit 0

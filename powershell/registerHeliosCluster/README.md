@@ -51,6 +51,38 @@ To unregister and register as separate steps:
 ./registerHeliosCluster.ps1 -register -clusterVip 10.1.1.100 -clusterName mycluster
 ```
 
+## Multiple Clusters
+
+To process many clusters in one run, use -csvFile instead of -clusterName and -clusterVip:
+
+```powershell
+./registerHeliosCluster.ps1 -refreshRegistration -username myusername@mydomain.net -csvFile ./clusters.csv
+```
+
+The CSV file requires these columns (as needed by the workflow you chose):
+
+* clusterName: name of the cluster as shown in Helios (required for -refreshRegistration and -unregister)
+* clusterVip: IP or FQDN of the cluster (required for -refreshRegistration and -register)
+
+and may include these optional columns, which override the -clusterUsername, -clusterDomain and -clusterUseApiKey parameters for that row:
+
+* clusterUsername
+* clusterDomain
+* clusterUseApiKey (true or false)
+
+Example:
+
+```text
+clusterName,clusterVip,clusterUsername
+cluster1,10.1.1.100,admin
+cluster2,10.1.2.100,admin
+cluster3,cluster3.mydomain.net,svc-cohesity
+```
+
+Clusters are processed one at a time. Before any changes are made, the script authenticates to every cluster (for -refreshRegistration and -register). A cluster that fails this check is skipped and left untouched, and the remaining clusters are still processed. A summary of the result for each cluster is displayed at the end, and the script exits with an error code if any cluster did not succeed.
+
+Passwords are not read from the CSV file. Enter each cluster password when prompted (it is stored for the next run), or use -clusterPassword if all clusters share the same password.
+
 ## What the Script Does
 
 When using -refreshRegistration, the script performs these steps:
@@ -88,6 +120,7 @@ If anything fails after the cluster has been unregistered, the script says so. I
 
 ### Cluster
 
+* -csvFile: (optional) CSV file of clusters to process (see Multiple Clusters, use instead of -clusterName and -clusterVip)
 * -clusterName: name of the cluster as shown in Helios (required for -refreshRegistration and -unregister)
 * -clusterVip: IP or FQDN of the cluster, used to connect directly to the cluster (required for -refreshRegistration and -register)
 * -clusterUsername: (optional) name of user to connect to the cluster (default is admin)
