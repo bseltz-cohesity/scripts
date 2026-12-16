@@ -176,7 +176,6 @@ if($doRegister){
     }
 
     # join Helios using the claim token
-    Write-Host "Registering $clusterVip to Helios..."
     # retry while the cluster still reports that it is registered
     # (Helios may list the cluster as removed before the cluster is ready to register again)
     # after an unregister, give the cluster time to settle before the first attempt
@@ -184,6 +183,7 @@ if($doRegister){
         Write-Host "Waiting $pollSeconds seconds before registering..."
         Start-Sleep -Seconds $pollSeconds
     }
+    Write-Host "Registering $clusterVip to Helios..."
     $registerStart = Get-Date
     while($True){
         $null = api post -v2 helios-registration @{'registrationToken' = $registrationToken} -quiet
