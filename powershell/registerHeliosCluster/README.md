@@ -101,6 +101,7 @@ If anything fails after the cluster has been unregistered, the script says so. I
 * -tokenName: (optional) name for the new claim token (default is the cluster name and the current date and time)
 * -pollSeconds: (optional) seconds between checks while waiting for the cluster to disappear from Helios (default is 15)
 * -timeoutSeconds: (optional) seconds to wait for the cluster to disappear from Helios before giving up (default is 900)
+* -registerRetrySeconds: (optional) seconds to keep retrying registration if the cluster reports that it is still registered (default is 300, retries every -pollSeconds)
 
 ## Authenticating to Helios
 

@@ -36,7 +36,8 @@ param (
     # behavior
     [Parameter()][string]$tokenName,
     [Parameter()][int]$pollSeconds = 15,
-    [Parameter()][int]$timeoutSeconds = 900
+    [Parameter()][int]$timeoutSeconds = 900,
+    [Parameter()][int]$registerRetrySeconds = 300
 )
 
 # validate workflow selection
@@ -176,9 +177,32 @@ if($doRegister){
 
     # join Helios using the claim token
     Write-Host "Registering $clusterVip to Helios..."
-    $null = api post -v2 helios-registration @{'registrationToken' = $registrationToken}
-    if($cohesity_api.last_api_error -ne 'OK'){
-        Write-Host "Registration failed: $($cohesity_api.last_api_error)" -ForegroundColor Yellow
+    # retry while the cluster still reports that it is registered
+    # (Helios may list the cluster as removed before the cluster is ready to register again)
+    # after an unregister, give the cluster time to settle before the first attempt
+    if($doUnregister){
+        Write-Host "Waiting $pollSeconds seconds before registering..."
+        Start-Sleep -Seconds $pollSeconds
+    }
+    $registerStart = Get-Date
+    while($True){
+        $null = api post -v2 helios-registration @{'registrationToken' = $registrationToken} -quiet
+        $registerError = $cohesity_api.last_api_error
+        if($registerError -eq 'OK'){
+            break
+        }
+        if($registerError -match 'already registered' -and ((Get-Date) - $registerStart).TotalSeconds -lt $registerRetrySeconds){
+            Write-Host "Cluster still reports that it is registered, retrying in $pollSeconds seconds..."
+            Start-Sleep -Seconds $pollSeconds
+            continue
+        }
+        break
+    }
+    if($registerError -ne 'OK'){
+        if($registerError.Contains('"message":')){
+            $registerError = (ConvertFrom-Json $registerError).message
+        }
+        Write-Host "Registration failed: $registerError" -ForegroundColor Yellow
         Write-Host "Claim token (expires in 15 minutes):`n$registrationToken" -ForegroundColor Yellow
         exit 1
     }
