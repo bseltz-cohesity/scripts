@@ -382,10 +382,20 @@ function processCluster($target){
                 }
             )
         }
-        $null = api post mcm/clusters/registrations $unregisterParams
+        $unregisterResult = api post mcm/clusters/registrations $unregisterParams
         if($cohesity_api.last_api_error -ne 'OK'){
             Write-Host "Unregister failed: $($cohesity_api.last_api_error)" -ForegroundColor Yellow
             return "failed: unregister failed ($($cohesity_api.last_api_error))"
+        }
+        # Helios can accept the request but refuse the unregister (for example, the cluster is in a quorum)
+        if(@($unregisterResult.failedClusterIds).Count -gt 0 -and $null -ne $unregisterResult.failedClusterIds){
+            $unregisterError = $unregisterResult.quorumErrorMessage
+            if(! $unregisterError){
+                $unregisterError = 'Helios could not unregister the cluster'
+            }
+            Write-Host "Unregister failed: $unregisterError" -ForegroundColor Yellow
+            Write-Host "$thisName is still registered" -ForegroundColor Yellow
+            return "failed: unregister failed ($unregisterError)"
         }
 
         # wait for the cluster to disappear from Helios

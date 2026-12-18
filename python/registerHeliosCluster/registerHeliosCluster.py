@@ -362,6 +362,12 @@ def processCluster(target):
         if apiOk(result) is False:
             print('Unregister failed: %s' % LAST_API_ERROR())
             return 'failed: unregister failed (%s)' % LAST_API_ERROR()
+        # helios can accept the request but refuse the unregister (for example, the cluster is in a quorum)
+        if isinstance(result, dict) and result.get('failedClusterIds', None):
+            unregisterError = result.get('quorumErrorMessage', None) or 'Helios could not unregister the cluster'
+            print('Unregister failed: %s' % unregisterError)
+            print('%s is still registered' % thisName)
+            return 'failed: unregister failed (%s)' % unregisterError
 
         # wait for the cluster to disappear from helios
         print('Waiting for %s to disappear from Helios...' % thisName)
