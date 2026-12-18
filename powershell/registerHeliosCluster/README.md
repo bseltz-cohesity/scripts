@@ -40,6 +40,11 @@ Specify exactly one of the following:
 * -refreshRegistration: perform the complete workflow (unregister, wait, new claim token, register)
 * -unregister: only unregister the cluster from Helios, then wait for it to disappear from Helios
 * -register: only generate a new claim token and register the cluster to Helios
+* -listClusters: list the clusters registered in Helios, sorted by name, with their connection status (makes no changes)
+* -disconnectedClusters: list only the clusters that are registered in Helios but not connected (makes no changes)
+* -validateClusters: test the connection from Helios to each connected cluster (makes no changes)
+* -invalidClusters: test each connected cluster and list only the clusters that fail (makes no changes)
+* -buildCSV: test each connected cluster and write the clusters that fail to a CSV file for use with -csvFile (makes no changes in Helios)
 
 To unregister and register as separate steps:
 
@@ -50,6 +55,75 @@ To unregister and register as separate steps:
 # step 2: register
 ./registerHeliosCluster.ps1 -register -clusterVip 10.1.1.100 -clusterUsername admin -clusterName mycluster
 ```
+
+## Listing Clusters
+
+To see which clusters are registered in Helios, and whether each is connected, use -listClusters. This makes no changes:
+
+```powershell
+./registerHeliosCluster.ps1 -listClusters -username myusername@mydomain.net
+```
+
+Example output:
+
+```text
+Cluster Name Cluster Id        Status        Version
+------------ ----------        ------        -------
+cluster1     2674636075205629  Connected     7.3.1_release-20260901_abcd1234
+cluster2     8537540840485689  Not connected 7.3.1_release-20260901_abcd1234
+```
+
+To list only the clusters that are registered but not connected, use -disconnectedClusters:
+
+```powershell
+./registerHeliosCluster.ps1 -disconnectedClusters -username myusername@mydomain.net
+```
+
+## Validating Clusters
+
+Helios may list a cluster as connected even though the connection is no longer valid (for example, after the certificate used for cluster to Helios connections is replaced). To test each connected cluster, use -validateClusters. For each cluster, the script selects the cluster in Helios and makes a simple API call (get cluster). This makes no changes:
+
+```powershell
+./registerHeliosCluster.ps1 -validateClusters -username myusername@mydomain.net
+```
+
+Example output:
+
+```text
+Cluster Name Result        Detail
+------------ ------        ------
+cluster1     Valid
+cluster2     FAILED        Authentication failed: Neither session cookie nor token is present in the request
+cluster3     Not connected
+
+1 valid, 1 failed, 1 not connected (not tested)
+```
+
+Clusters that Helios reports as not connected are listed but not tested. The script exits with an error code if any cluster fails validation. Clusters that fail validation can be fixed by re-registering them using -refreshRegistration.
+
+To list only the clusters that fail validation, use -invalidClusters. It runs the same test, then shows only the failures (the script exits with an error code if any are found):
+
+```powershell
+./registerHeliosCluster.ps1 -invalidClusters -username myusername@mydomain.net
+```
+
+## Building a CSV of Invalid Clusters
+
+To build a CSV file of the clusters that fail validation, use -buildCSV. The script tests each connected cluster (as -validateClusters does), then looks up the IP address of each failed cluster in Helios and writes the clusters to a CSV file in the format used by -csvFile. The file is created in the current directory as invalidClusters.csv, or use -csvFile to choose a file name:
+
+```powershell
+./registerHeliosCluster.ps1 -buildCSV -username myusername@mydomain.net -clusterUsername admin -csvFile ./invalid.csv
+```
+
+The CSV file contains the columns clusterName, clusterVip, and clusterUsername (the value of -clusterUsername, which may be left empty and filled in later). The clusterVip is the first node IP address that Helios reports for the cluster, so check the file before using it. If no address is found for a cluster, the clusterVip is left empty and a warning is displayed (clusters with an empty clusterVip are skipped when the CSV file is used).
+
+Then re-register the clusters in the file:
+
+```powershell
+./registerHeliosCluster.ps1 -refreshRegistration -username myusername@mydomain.net -csvFile ./invalid.csv
+```
+
+No CSV file is created if all clusters are valid.
 
 ## Multiple Clusters
 
@@ -117,10 +191,15 @@ If anything fails after the cluster has been unregistered, the script says so. I
 * -refreshRegistration: (optional) unregister, wait, generate a claim token, and register
 * -unregister: (optional) unregister only
 * -register: (optional) register only
+* -listClusters: (optional) list the clusters registered in Helios and their connection status
+* -disconnectedClusters: (optional) list only the disconnected clusters
+* -validateClusters: (optional) test the connection from Helios to each connected cluster
+* -invalidClusters: (optional) test each connected cluster and list only the clusters that fail
+* -buildCSV: (optional) write the clusters that fail validation to a CSV file
 
 ### Cluster
 
-* -csvFile: (optional) CSV file of clusters to process (see Multiple Clusters, use instead of -clusterName and -clusterVip)
+* -csvFile: (optional) CSV file of clusters to process (see Multiple Clusters, use instead of -clusterName and -clusterVip). With -buildCSV, the CSV file to create (default is invalidClusters.csv)
 * -clusterName: name of the cluster as shown in Helios (required for -refreshRegistration and -unregister)
 * -clusterVip: IP or FQDN of the cluster, used to connect directly to the cluster (required for -refreshRegistration and -register)
 * -clusterUsername: name of user to connect to the cluster (required for -refreshRegistration and -register)

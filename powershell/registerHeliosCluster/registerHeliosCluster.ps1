@@ -4,6 +4,11 @@
 #  -refreshRegistration : unregister -> wait -> new claim token -> register
 #  -unregister          : unregister only (and wait for removal)
 #  -register            : new claim token -> register only
+#  -listClusters        : list the clusters registered in Helios
+#  -disconnectedClusters: list only the clusters that are not connected
+#  -validateClusters    : test the connection to each connected cluster
+#  -invalidClusters     : list only the clusters that fail validation
+#  -buildCSV            : write a CSV file of the invalid clusters (for -csvFile)
 #
 #  Use -clusterName / -clusterVip for one cluster, or -csvFile for many
 # . . . . . . . . . . . . . . . . . . .
@@ -26,11 +31,17 @@ param (
     [Parameter()][switch]$refreshRegistration,
     [Parameter()][switch]$unregister,
     [Parameter()][switch]$register,
+    [Parameter()][switch]$listClusters,
+    [Parameter()][switch]$disconnectedClusters,
+    [Parameter()][switch]$validateClusters,
+    [Parameter()][switch]$invalidClusters,
+    [Parameter()][switch]$buildCSV,
     # one cluster: name in Helios (required for -refreshRegistration and -unregister)
     [Parameter()][string]$clusterName,
     # one cluster: direct connection (required for -refreshRegistration and -register)
     [Parameter()][string]$clusterVip,
     # many clusters: CSV with columns clusterName, clusterVip
+    # (with -buildCSV: the CSV file to create, default is invalidClusters.csv)
     # (optional columns: clusterUsername, clusterDomain, clusterUseApiKey)
     [Parameter()][string]$csvFile,
     # direct cluster authentication (defaults for all clusters)
@@ -47,9 +58,9 @@ param (
 )
 
 # validate workflow selection
-$workflowCount = @($refreshRegistration, $unregister, $register | Where-Object {$_ -eq $True}).Count
+$workflowCount = @($refreshRegistration, $unregister, $register, $listClusters, $disconnectedClusters, $validateClusters, $invalidClusters, $buildCSV | Where-Object {$_ -eq $True}).Count
 if($workflowCount -ne 1){
-    Write-Host "Please specify exactly one of: -refreshRegistration, -unregister, -register" -ForegroundColor Yellow
+    Write-Host "Please specify exactly one of: -refreshRegistration, -unregister, -register, -listClusters, -disconnectedClusters, -validateClusters, -invalidClusters, -buildCSV" -ForegroundColor Yellow
     exit 1
 }
 $doUnregister = $refreshRegistration -or $unregister
@@ -57,6 +68,179 @@ $doRegister = $refreshRegistration -or $register
 
 # source the cohesity-api helper code
 . $(Join-Path -Path $PSScriptRoot -ChildPath cohesity-api.ps1)
+
+# authenticate to a cluster, directly
+function connectToCluster($target, [switch]$quiet){
+    $null = apiauth -vip $target.Vip -username $target.Username -domain $target.Domain -passwd $clusterPassword -apiKeyAuthentication $target.UseApiKey -mfaCode $clusterMfaCode -noPromptForPassword $noPrompt -quiet:$quiet
+    return ($cohesity_api.authorized -eq $True)
+}
+
+# authenticate to Helios
+# (no cluster is selected, calls must go to Helios itself)
+function connectToHelios(){
+    $null = apiauth -vip $vip -username $username -domain $domain -passwd $password -apiKeyAuthentication $useApiKey -mfaCode $mfaCode -sendMfaCode $emailMfaCode -heliosAuthentication $helios -tenant $tenant -noPromptForPassword $noPrompt
+    return ($cohesity_api.authorized -eq $True)
+}
+
+# list clusters workflow ====================================
+if($listClusters -or $disconnectedClusters){
+    if(! (connectToHelios)){
+        Write-Host "Not authenticated" -ForegroundColor Yellow
+        exit 1
+    }
+    $allClusters = @(api get -mcm clusters/connectionStatus)
+    if($cohesity_api.last_api_error -ne 'OK'){
+        Write-Host "Unable to get cluster list from Helios: $($cohesity_api.last_api_error)" -ForegroundColor Yellow
+        exit 1
+    }
+    $allClusters = @($allClusters | Where-Object {$_})
+    if($allClusters.Count -eq 0){
+        Write-Host "No clusters are registered in Helios"
+        exit 0
+    }
+    if($disconnectedClusters){
+        $allClusters = @($allClusters | Where-Object {$_.connectedToCluster -ne $True})
+        if($allClusters.Count -eq 0){
+            Write-Host "No disconnected clusters"
+            exit 0
+        }
+    }
+    $allClusters | Sort-Object -Property name | ForEach-Object {
+        $thisStatus = 'Not connected'
+        if($_.connectedToCluster -eq $True){
+            $thisStatus = 'Connected'
+        }
+        [PSCustomObject]@{
+            'Cluster Name' = $_.name;
+            'Cluster Id' = $_.clusterId;
+            'Status' = $thisStatus;
+            'Version' = $_.softwareVersion
+        }
+    } | Format-Table -AutoSize
+    if($disconnectedClusters){
+        Write-Host "$($allClusters.Count) disconnected cluster(s)"
+    }else{
+        $connectedCount = @($allClusters | Where-Object {$_.connectedToCluster -eq $True}).Count
+        Write-Host "$($allClusters.Count) cluster(s) registered, $connectedCount connected"
+    }
+    exit 0
+}
+
+# validate clusters workflow ================================
+if($validateClusters -or $invalidClusters -or $buildCSV){
+    if(! (connectToHelios)){
+        Write-Host "Not authenticated" -ForegroundColor Yellow
+        exit 1
+    }
+    $allClusters = @(api get -mcm clusters/connectionStatus)
+    if($cohesity_api.last_api_error -ne 'OK'){
+        Write-Host "Unable to get cluster list from Helios: $($cohesity_api.last_api_error)" -ForegroundColor Yellow
+        exit 1
+    }
+    $allClusters = @($allClusters | Where-Object {$_} | Sort-Object -Property name)
+    if($allClusters.Count -eq 0){
+        Write-Host "No clusters are registered in Helios"
+        exit 0
+    }
+    $validation = @()
+    foreach($thisCluster in $allClusters){
+        if($thisCluster.connectedToCluster -ne $True){
+            $validation += [PSCustomObject]@{
+                'Cluster Name' = $thisCluster.name;
+                'Result' = 'Not connected';
+                'Detail' = ''
+            }
+            continue
+        }
+        Write-Host "Validating $($thisCluster.name)..."
+        $null = heliosCluster $thisCluster.name
+        $null = api get cluster -quiet
+        $thisError = "$($cohesity_api.last_api_error)"
+        if($thisError -eq 'OK'){
+            $thisResult = 'Valid'
+            $thisDetail = ''
+        }else{
+            $thisResult = 'FAILED'
+            $thisDetail = $thisError
+            if($thisError.Contains('"message":')){
+                try{
+                    $thisDetail = (ConvertFrom-Json $thisError).message
+                }catch{
+                    $thisDetail = $thisError
+                }
+            }
+        }
+        $validation += [PSCustomObject]@{
+            'Cluster Name' = $thisCluster.name;
+            'Result' = $thisResult;
+            'Detail' = $thisDetail
+        }
+    }
+    Write-Host ""
+    if($buildCSV){
+        $invalid = @($validation | Where-Object {$_.Result -eq 'FAILED'})
+        if($invalid.Count -eq 0){
+            Write-Host "No invalid clusters, no CSV file created"
+            exit 0
+        }
+        $invalid | Format-Table -AutoSize -Wrap
+
+        # clear the selected cluster, the next call goes to Helios itself
+        $null = heliosCluster -
+        $info = api get -mcmv2 cluster-mgmt/info
+        if($cohesity_api.last_api_error -ne 'OK' -or ! $info){
+            Write-Host "Unable to get cluster addresses from Helios: $($cohesity_api.last_api_error)" -ForegroundColor Yellow
+            exit 1
+        }
+        $invalidNames = @($invalid | ForEach-Object {$_.'Cluster Name'})
+        $csvRows = @()
+        foreach($thisCluster in @($allClusters | Where-Object {$_.name -in $invalidNames})){
+            $thisInfo = @($info.cohesityClusters | Where-Object {$_.clusterId -eq $thisCluster.clusterId})
+            $thisVip = ''
+            if($thisInfo.Count -gt 0 -and $thisInfo[0].nodeIps){
+                $thisVip = @($thisInfo[0].nodeIps)[0]
+            }else{
+                Write-Host "No IP address found for $($thisCluster.name), please fill in clusterVip" -ForegroundColor Yellow
+            }
+            $csvRows += [PSCustomObject]@{
+                'clusterName' = $thisCluster.name;
+                'clusterVip' = $thisVip;
+                'clusterUsername' = "$clusterUsername"
+            }
+        }
+        $outFile = $csvFile
+        if(! $outFile){
+            $outFile = 'invalidClusters.csv'
+        }
+        try{
+            $csvRows | Export-Csv -Path $outFile -NoTypeInformation -Encoding UTF8
+        }catch{
+            Write-Host "Unable to write $($outFile): $($_)" -ForegroundColor Yellow
+            exit 1
+        }
+        Write-Host "$($csvRows.Count) invalid cluster(s) written to $((Resolve-Path $outFile).Path)"
+        exit 0
+    }
+    if($invalidClusters){
+        $invalid = @($validation | Where-Object {$_.Result -eq 'FAILED'})
+        if($invalid.Count -eq 0){
+            Write-Host "No invalid clusters"
+            exit 0
+        }
+        $invalid | Format-Table -AutoSize -Wrap
+        Write-Host "$($invalid.Count) invalid cluster(s)"
+        exit 1
+    }
+    $validation | Format-Table -AutoSize -Wrap
+    $validCount = @($validation | Where-Object {$_.Result -eq 'Valid'}).Count
+    $failedCount = @($validation | Where-Object {$_.Result -eq 'FAILED'}).Count
+    $notConnectedCount = @($validation | Where-Object {$_.Result -eq 'Not connected'}).Count
+    Write-Host "$validCount valid, $failedCount failed, $notConnectedCount not connected (not tested)"
+    if($failedCount -gt 0){
+        exit 1
+    }
+    exit 0
+}
 
 # build the list of clusters to process ======================
 $targets = @()
@@ -154,19 +338,6 @@ if($csvFile){
         'Domain' = $clusterDomain;
         'UseApiKey' = $clusterUseApiKey.IsPresent
     }
-}
-
-# authenticate to a cluster, directly
-function connectToCluster($target, [switch]$quiet){
-    $null = apiauth -vip $target.Vip -username $target.Username -domain $target.Domain -passwd $clusterPassword -apiKeyAuthentication $target.UseApiKey -mfaCode $clusterMfaCode -noPromptForPassword $noPrompt -quiet:$quiet
-    return ($cohesity_api.authorized -eq $True)
-}
-
-# authenticate to Helios
-# (no cluster is selected, calls must go to Helios itself)
-function connectToHelios(){
-    $null = apiauth -vip $vip -username $username -domain $domain -passwd $password -apiKeyAuthentication $useApiKey -mfaCode $mfaCode -sendMfaCode $emailMfaCode -heliosAuthentication $helios -tenant $tenant -noPromptForPassword $noPrompt
-    return ($cohesity_api.authorized -eq $True)
 }
 
 # process one cluster, returns 'OK' or a failure message =====

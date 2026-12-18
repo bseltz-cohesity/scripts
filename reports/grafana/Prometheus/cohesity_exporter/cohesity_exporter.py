@@ -298,6 +298,10 @@ class Store:
                 'last_success': prev.get('last_success'),
             }
 
+    def delete(self, label):
+        with self._lock:
+            self._snaps.pop(label, None)
+
     def set_cycle(self, target, seconds):
         with self._lock:
             self._cycles[target] = seconds
@@ -331,7 +335,25 @@ def _auth(target, cfg):
         raise CollectError('authentication failed: %s' % ph.LAST_API_ERROR())
 
 
-def poll_target(target, cfg, store):
+class _Recorder:
+    """Wraps the Store for one poll and remembers which cluster labels the poll produced."""
+
+    def __init__(self, store):
+        self.store = store
+        self.labels = set()
+
+    def set(self, label, snap):
+        self.store.set(label, snap)
+        self.labels.add(label)
+
+    def mark_down(self, label, err, duration):
+        self.store.mark_down(label, err, duration)
+        self.labels.add(label)
+
+
+def poll_target(target, cfg, store, known=()):
+    """Poll one target. `known` is the set of labels the previous poll produced, so they can be
+    marked down (not left stale) if the target becomes unreachable."""
     vip = target['vip']
     helios = bool(target.get('helios'))
     t0 = time.time()
@@ -339,7 +361,7 @@ def poll_target(target, cfg, store):
         _auth(target, cfg)
     except Exception as e:
         # A Helios target fans out to many clusters; mark each known one down.
-        labels = target.get('helios_clusters') or [target.get('name') or vip]
+        labels = list(known) or target.get('helios_clusters') or [target.get('name') or vip]
         for lbl in labels:
             store.mark_down(lbl, str(e), time.time() - t0)
         log.error('%s: %s', vip, e)
@@ -375,31 +397,42 @@ def poll_target(target, cfg, store):
             _collect_into(store, cfg, label=n)
         ph.heliosCluster('-')
     else:
-        _collect_into(store, cfg, label=target.get('name'), fallback=vip)
+        _collect_into(store, cfg, label=target.get('name'), fallback=vip, known=known)
 
 
-def _collect_into(store, cfg, label, fallback=None):
+def _collect_into(store, cfg, label, fallback=None, known=()):
     try:
         snap = collect_cluster(cfg, label_override=label)
         # a cluster whose basic /cluster call worked is "up", even if some collectors failed
         snap['last_success'] = snap['timestamp']
         store.set(snap['name'], snap)
     except Exception as e:
-        store.mark_down(label or fallback, str(e), 0)
+        # an unnamed direct cluster is published under its own name: take that series down,
+        # rather than leaving it stale and starting a second one under the VIP
+        for lbl in ([label] if label else list(known) or [fallback]):
+            store.mark_down(lbl, str(e), 0)
         log.error('%s: %s', label or fallback, e)
 
 
 def poller(targets, cfg, store, stop):
+    known = {}   # target index -> labels its last poll produced
     while not stop.is_set():
         started = time.time()
-        for t in targets:
+        for i, t in enumerate(targets):
             if stop.is_set():
                 break
             t_start = time.time()
+            rec = _Recorder(store)
+            prev = known.get(i, set())
             try:
-                poll_target(t, cfg, store)
+                poll_target(t, cfg, rec, known=prev)
+                # clusters that are no longer reported (e.g. unregistered from Helios) are dropped
+                for lbl in prev - rec.labels:
+                    store.delete(lbl)
+                known[i] = set(rec.labels)
             except Exception:
                 log.exception('unexpected error polling %s', t.get('vip'))
+                known[i] = prev | rec.labels   # unknown outcome: keep everything
             store.set_cycle(t['vip'], time.time() - t_start)
         stop.wait(max(1, cfg['scrape_interval'] - (time.time() - started)))
 
