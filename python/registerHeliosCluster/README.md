@@ -37,6 +37,11 @@ Specify exactly one of the following:
 * -rr, --refreshregistration: perform the complete workflow (unregister, wait, new claim token, register)
 * -un, --unregister: only unregister the cluster from Helios, then wait for it to disappear from Helios
 * -rg, --register: only generate a new claim token and register the cluster to Helios
+* -lc, --listclusters: list the clusters registered in Helios, sorted by name, with their connection status (makes no changes)
+* -dc, --disconnectedclusters: list only the clusters that are registered in Helios but not connected (makes no changes)
+* -vc, --validateclusters: test the connection from Helios to each connected cluster (makes no changes)
+* -ic, --invalidclusters: test each connected cluster and list only the clusters that fail (makes no changes)
+* -bc, --buildcsv: test each connected cluster and write the clusters that fail to a CSV file for use with -f (makes no changes in Helios)
 
 To unregister and register as separate steps:
 
@@ -47,6 +52,71 @@ To unregister and register as separate steps:
 # step 2: register
 ./registerHeliosCluster.py --register --clustervip 10.1.1.100 --clusterusername admin --clustername mycluster
 ```
+
+## Listing Clusters
+
+To see which clusters are registered in Helios, and whether each is connected, use -lc (--listclusters). This makes no changes:
+
+```bash
+./registerHeliosCluster.py --listclusters --username myusername@mydomain.net
+```
+
+Example output:
+
+```text
+Cluster Name  Cluster Id        Status         Version
+------------  ----------------  -------------  -------------------------------
+cluster1      2674636075205629  Connected      7.3.1_release-20260901_abcd1234
+cluster2      8537540840485689  Not connected  7.3.1_release-20260901_abcd1234
+```
+
+To list only the clusters that are registered but not connected, use -dc (--disconnectedclusters).
+
+## Validating Clusters
+
+Helios may list a cluster as connected even though the connection is no longer valid (for example, after the certificate used for cluster to Helios connections is replaced). To test each connected cluster, use -vc (--validateclusters). For each cluster, the script selects the cluster in Helios and makes a simple API call (get cluster). This makes no changes:
+
+```bash
+./registerHeliosCluster.py --validateclusters --username myusername@mydomain.net
+```
+
+Example output:
+
+```text
+Cluster Name  Result         Detail
+------------  -------------  ---------------------------------------------------------------------------------
+cluster1      Valid
+cluster2      FAILED         Authentication failed: Neither session cookie nor token is present in the request
+cluster3      Not connected
+
+1 valid, 1 failed, 1 not connected (not tested)
+```
+
+Clusters that Helios reports as not connected are listed but not tested. The script exits with an error code if any cluster fails validation. Clusters that fail validation can be fixed by re-registering them using -rr (--refreshregistration).
+
+To list only the clusters that fail validation, use -ic (--invalidclusters). It runs the same test, then shows only the failures (the script exits with an error code if any are found):
+
+```bash
+./registerHeliosCluster.py --invalidclusters --username myusername@mydomain.net
+```
+
+## Building a CSV of Invalid Clusters
+
+To build a CSV file of the clusters that fail validation, use -bc (--buildcsv). The script tests each connected cluster (as -vc does), then looks up the IP address of each failed cluster in Helios and writes the clusters to a CSV file in the format used by -f (--csvfile). The file is created in the current directory as invalidClusters.csv, or use -f to choose a file name:
+
+```bash
+./registerHeliosCluster.py --buildcsv --username myusername@mydomain.net --clusterusername admin --csvfile ./invalid.csv
+```
+
+The CSV file contains the columns clustername, clustervip, and clusterusername (the value of -cu, which may be left empty and filled in later). The clustervip is the first node IP address that Helios reports for the cluster, so check the file before using it. If no address is found for a cluster, the clustervip is left empty and a message is displayed (clusters with an empty clustervip are skipped when the CSV file is used).
+
+Then re-register the clusters in the file:
+
+```bash
+./registerHeliosCluster.py --refreshregistration --username myusername@mydomain.net --csvfile ./invalid.csv
+```
+
+No CSV file is created if all clusters are valid.
 
 ## Multiple Clusters
 
@@ -114,10 +184,15 @@ If anything fails after the cluster has been unregistered, the script says so. I
 * -rr, --refreshregistration: (optional) unregister, wait, generate a claim token, and register
 * -un, --unregister: (optional) unregister only
 * -rg, --register: (optional) register only
+* -lc, --listclusters: (optional) list the clusters registered in Helios and their connection status
+* -dc, --disconnectedclusters: (optional) list only the disconnected clusters
+* -vc, --validateclusters: (optional) test the connection from Helios to each connected cluster
+* -ic, --invalidclusters: (optional) test each connected cluster and list only the clusters that fail
+* -bc, --buildcsv: (optional) write the clusters that fail validation to a CSV file
 
 ### Cluster
 
-* -f, --csvfile: (optional) CSV file of clusters to process (see Multiple Clusters, use instead of -c and -cv)
+* -f, --csvfile: (optional) CSV file of clusters to process (see Multiple Clusters, use instead of -c and -cv). With -bc, the CSV file to create (default is invalidClusters.csv)
 * -c, --clustername: name of the cluster as shown in Helios (required for -rr and -un)
 * -cv, --clustervip: IP or FQDN of the cluster, used to connect directly to the cluster (required for -rr and -rg)
 * -cu, --clusterusername: name of user to connect to the cluster (required for -rr and -rg)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Cohesity Python REST API Wrapper Module - 2026.12.03"""
+"""Cohesity Python REST API Wrapper Module - 2026.12.18"""
 
 ##########################################################################################
 # Change Log
@@ -20,6 +20,7 @@
 # 2026.04.03 - added environment variable secret check
 # 2026.05.05 - bug hunt
 # 2026.12.03 - added new helios endpoints (EU, UK)
+# 2026.12.18 - fixed slow write log race guard
 #
 ##########################################################################################
 # Install Notes
@@ -85,7 +86,7 @@ __all__ = ['api_version',
            'pauseCohesityAPIDebugger',
            'resumeCohesityAPIDebugger']
 
-api_version = '2026.12.03'
+api_version = '2026.12.18'
 
 COHESITY_API = {
     'APIROOT': '',
@@ -1079,7 +1080,7 @@ def __writelog(logmessage):
     callstack = traceback.format_stack()[0].replace('\n', ' ').strip()
     apierror = '%s :: %s' % (callstack, logmessage)
     if apierror == lastapierror and apierrorusecs < (lastapierrorusecs + 5000000):
-        time.sleep(5)
+        return
     try:
         # output log message
         debuglog = open(LOGFILE, 'a')

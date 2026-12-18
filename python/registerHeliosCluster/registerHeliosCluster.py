@@ -4,6 +4,11 @@
 -rr, --refreshregistration : unregister, wait, new claim token, register
 -un, --unregister          : unregister only (and wait for removal)
 -rg, --register            : new claim token, register only
+-lc, --listclusters        : list the clusters registered in Helios
+-dc, --disconnectedclusters: list only the clusters that are not connected
+-vc, --validateclusters    : test the connection to each connected cluster
+-ic, --invalidclusters     : list only the clusters that fail validation
+-bc, --buildcsv            : write a CSV file of the invalid clusters (for -f)
 
 Use -c/-cv for one cluster, or -f (csv file) for many
 """
@@ -12,6 +17,8 @@ Use -c/-cv for one cluster, or -f (csv file) for many
 from pyhesity import *
 import argparse
 import csv
+import os
+import re
 import sys
 import time
 
@@ -32,11 +39,17 @@ parser.add_argument('-e', '--emailmfacode', action='store_true')
 parser.add_argument('-rr', '--refreshregistration', action='store_true')
 parser.add_argument('-un', '--unregister', action='store_true')
 parser.add_argument('-rg', '--register', action='store_true')
+parser.add_argument('-lc', '--listclusters', action='store_true')
+parser.add_argument('-dc', '--disconnectedclusters', action='store_true')
+parser.add_argument('-vc', '--validateclusters', action='store_true')
+parser.add_argument('-ic', '--invalidclusters', action='store_true')
+parser.add_argument('-bc', '--buildcsv', action='store_true')
 # one cluster: name in helios (required for -rr and -un)
 parser.add_argument('-c', '--clustername', type=str, default=None)
 # one cluster: direct connection (required for -rr and -rg)
 parser.add_argument('-cv', '--clustervip', type=str, default=None)
 # many clusters: csv with columns clustername, clustervip
+# (with -bc: the csv file to create, default is invalidClusters.csv)
 # (optional columns: clusterusername, clusterdomain, clusteruseapikey)
 parser.add_argument('-f', '--csvfile', type=str, default=None)
 # direct cluster authentication (defaults for all clusters)
@@ -66,6 +79,11 @@ emailmfacode = args.emailmfacode
 refreshregistration = args.refreshregistration
 unregister = args.unregister
 register = args.register
+listclusters = args.listclusters
+disconnectedclusters = args.disconnectedclusters
+validateclusters = args.validateclusters
+invalidclusters = args.invalidclusters
+buildcsv = args.buildcsv
 clustername = args.clustername
 clustervip = args.clustervip
 csvfile = args.csvfile
@@ -80,8 +98,8 @@ timeoutseconds = args.timeoutseconds
 registerretryseconds = args.registerretryseconds
 
 # validate workflow selection
-if [refreshregistration, unregister, register].count(True) != 1:
-    print('Please specify exactly one of: -rr (--refreshregistration), -un (--unregister), -rg (--register)')
+if [refreshregistration, unregister, register, listclusters, disconnectedclusters, validateclusters, invalidclusters, buildcsv].count(True) != 1:
+    print('Please specify exactly one of: -rr (--refreshregistration), -un (--unregister), -rg (--register), -lc (--listclusters), -dc (--disconnectedclusters), -vc (--validateclusters), -ic (--invalidclusters), -bc (--buildcsv)')
     sys.exit(1)
 doUnregister = refreshregistration or unregister
 doRegister = refreshregistration or register
@@ -96,6 +114,138 @@ def addResult(name, status):
 def parseBool(value):
     return str(value).strip().lower() in ['true', 'yes', 'y', '1']
 
+
+def apiOk(result):
+    """api() returns None or 'error' when quiet and the call fails ('' is a good 204 response)"""
+    return result is not None and result != 'error'
+
+
+# authenticate directly to a cluster
+def connectToCluster(target, quiet=False):
+    apidrop()
+    apiauth(vip=target['vip'], username=target['username'], domain=target['domain'], password=clusterpassword, useApiKey=target['useApiKey'], prompt=(not noprompt), mfaCode=clustermfacode, quiet=(True if quiet else None))
+    return apiconnected() is True
+
+
+# authenticate to helios
+# (no cluster is selected, calls must go to helios itself)
+def connectToHelios():
+    apidrop()
+    apiauth(vip=vip, username=username, domain=domain, password=password, useApiKey=useApiKey, helios=mcm, prompt=(not noprompt), mfaCode=mfacode, emailMfaCode=emailmfacode, tenantId=tenant)
+    return apiconnected() is True
+
+
+def printTable(headers, rows):
+    widths = [len(h) for h in headers]
+    for row in rows:
+        for i, value in enumerate(row):
+            widths[i] = max(widths[i], len(str(value)))
+    print('  '.join([h.ljust(widths[i]) for i, h in enumerate(headers)]).rstrip())
+    print('  '.join(['-' * widths[i] for i in range(len(headers))]))
+    for row in rows:
+        print('  '.join([str(v).ljust(widths[i]) for i, v in enumerate(row)]).rstrip())
+
+
+# list and validate workflows ================================
+if listclusters or disconnectedclusters or validateclusters or invalidclusters or buildcsv:
+    if connectToHelios() is not True:
+        print('Not authenticated')
+        sys.exit(1)
+    allClusters = api('get', 'clusters/connectionStatus', mcm=True, quiet=True)
+    if not isinstance(allClusters, list):
+        print('Unable to get cluster list from Helios: %s' % LAST_API_ERROR())
+        sys.exit(1)
+    allClusters = sorted(allClusters, key=lambda c: c['name'].lower())
+    if len(allClusters) == 0:
+        print('No clusters are registered in Helios')
+        sys.exit(0)
+
+    # list clusters
+    if listclusters or disconnectedclusters:
+        if disconnectedclusters:
+            allClusters = [c for c in allClusters if c.get('connectedToCluster', False) is not True]
+            if len(allClusters) == 0:
+                print('No disconnected clusters')
+                sys.exit(0)
+        rows = []
+        for c in allClusters:
+            rows.append([c['name'], c['clusterId'], 'Connected' if c.get('connectedToCluster', False) is True else 'Not connected', c.get('softwareVersion', '')])
+        print('')
+        printTable(['Cluster Name', 'Cluster Id', 'Status', 'Version'], rows)
+        print('')
+        if disconnectedclusters:
+            print('%s disconnected cluster(s)' % len(allClusters))
+        else:
+            print('%s cluster(s) registered, %s connected' % (len(allClusters), len([c for c in allClusters if c.get('connectedToCluster', False) is True])))
+        sys.exit(0)
+
+    # validate clusters
+    validation = []
+    for c in allClusters:
+        if c.get('connectedToCluster', False) is not True:
+            validation.append([c['name'], 'Not connected', ''])
+            continue
+        print('Validating %s...' % c['name'])
+        heliosCluster(c['name'])
+        result = api('get', 'cluster', quiet=True, timeout=60)
+        if apiOk(result) is True and isinstance(result, dict):
+            validation.append([c['name'], 'Valid', ''])
+        else:
+            detail = str(LAST_API_ERROR())
+            # remove the status code prefix (for example 'StatusUnauthorized: ')
+            detail = re.sub(r'^Status\w*: ', '', detail)
+            validation.append([c['name'], 'FAILED', detail])
+    print('')
+    invalid = [v for v in validation if v[1] == 'FAILED']
+
+    # build csv of invalid clusters
+    if buildcsv:
+        if len(invalid) == 0:
+            print('No invalid clusters, no CSV file created')
+            sys.exit(0)
+        printTable(['Cluster Name', 'Result', 'Detail'], invalid)
+        print('')
+        # clear the selected cluster, the next call goes to helios itself
+        heliosCluster('-')
+        info = api('get', 'cluster-mgmt/info', mcmv2=True, quiet=True)
+        if not isinstance(info, dict):
+            print('Unable to get cluster addresses from Helios: %s' % LAST_API_ERROR())
+            sys.exit(1)
+        invalidNames = [v[0] for v in invalid]
+        csvRows = []
+        for c in [c for c in allClusters if c['name'] in invalidNames]:
+            thisInfo = [i for i in (info.get('cohesityClusters', None) or []) if i.get('clusterId', None) == c['clusterId']]
+            thisVip = ''
+            if len(thisInfo) > 0 and thisInfo[0].get('nodeIps', None):
+                thisVip = thisInfo[0]['nodeIps'][0]
+            else:
+                print('No IP address found for %s, please fill in clustervip' % c['name'])
+            csvRows.append({'clustername': c['name'], 'clustervip': thisVip, 'clusterusername': clusterusername or ''})
+        outFile = csvfile or 'invalidClusters.csv'
+        try:
+            with open(outFile, 'w', encoding='utf-8', newline='') as csvhandle:
+                writer = csv.DictWriter(csvhandle, fieldnames=['clustername', 'clustervip', 'clusterusername'])
+                writer.writeheader()
+                writer.writerows(csvRows)
+        except Exception as e:
+            print('Unable to write %s: %s' % (outFile, e))
+            sys.exit(1)
+        print('%s invalid cluster(s) written to %s' % (len(csvRows), os.path.abspath(outFile)))
+        sys.exit(0)
+
+    # list only invalid clusters
+    if invalidclusters:
+        if len(invalid) == 0:
+            print('No invalid clusters')
+            sys.exit(0)
+        printTable(['Cluster Name', 'Result', 'Detail'], invalid)
+        print('\n%s invalid cluster(s)' % len(invalid))
+        sys.exit(1)
+
+    # show all results
+    printTable(['Cluster Name', 'Result', 'Detail'], validation)
+    print('\n%s valid, %s failed, %s not connected (not tested)' % (len([v for v in validation if v[1] == 'Valid']), len(invalid), len([v for v in validation if v[1] == 'Not connected'])))
+    sys.exit(1 if len(invalid) > 0 else 0)
 
 # build the list of clusters to process ======================
 targets = []
@@ -165,26 +315,6 @@ else:
         'domain': clusterdomain,
         'useApiKey': clusteruseapikey
     })
-
-
-def apiOk(result):
-    """api() returns None or 'error' when quiet and the call fails ('' is a good 204 response)"""
-    return result is not None and result != 'error'
-
-
-# authenticate directly to a cluster
-def connectToCluster(target, quiet=False):
-    apidrop()
-    apiauth(vip=target['vip'], username=target['username'], domain=target['domain'], password=clusterpassword, useApiKey=target['useApiKey'], prompt=(not noprompt), mfaCode=clustermfacode, quiet=(True if quiet else None))
-    return apiconnected() is True
-
-
-# authenticate to helios
-# (no cluster is selected, calls must go to helios itself)
-def connectToHelios():
-    apidrop()
-    apiauth(vip=vip, username=username, domain=domain, password=password, useApiKey=useApiKey, helios=mcm, prompt=(not noprompt), mfaCode=mfacode, emailMfaCode=emailmfacode, tenantId=tenant)
-    return apiconnected() is True
 
 
 # process one cluster, returns 'OK' or a failure message =====
