@@ -201,7 +201,7 @@ for job in sorted(jobs, key=lambda job: job['name'].lower()):
                             if thisrun is None:
                                 thisrun = api('get', '/backupjobruns?allUnderHierarchy=true&exactMatchStartTimeUsecs=%s&excludeTasks=true&id=%s' % (startdateusecs, jobuid['id']))
                                 expireTimeUsecs = thisrun[0]['backupJobRuns']['protectionRuns'][0]['copyRun']['finishedTasks'][0]['expiryTimeUsecs']
-                        daysToKeep = int(round((expireTimeUsecs - nowUsecs) / 86400000000, 0)) + 1
+                        daysToKeep = int(round((expireTimeUsecs - nowUsecs) / 86400000000, 0)) #  + 1
                         if daysToKeep == 0:
                             daysToKeep = 1
                         if commit:
