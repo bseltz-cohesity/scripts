@@ -37,7 +37,7 @@ then
         echo "*** STARTING THAW"
         ${THAW_CMD}
         THAW_STATUS=$?
-        if [ $FREEZE_STATUS -eq 0 ]
+        if [ $THAW_STATUS -eq 0 ]
         then
             echo "*** THAW SUCCESSFUL"
             if [ $RUN_STATUS -ne 0 ]
