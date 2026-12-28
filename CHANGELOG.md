@@ -1,5 +1,6 @@
 # Change Log for cohesity/community-automation-samples
 
+* [`2026-12-28`] [vm_freeze_thaw.sh](https://github.com/cohesity/community-automation-samples/tree/main/epic/remoteAdapter/vm_freeze_thaw) [`Update`] fixed thaw status return
 * [`2026-12-18`] [pyhesity.py](https://github.com/cohesity/community-automation-samples/tree/main/python/pyhesity) [`Update`] fix slow writelog race guard
 * [`2026-12-16`] [registerHeliosCluster.py](https://github.com/cohesity/community-automation-samples/tree/main/python/registerHeliosCluster) [`New`] register, unregister, or refreshRegistration of Helios clusters
 * [`2026-12-16`] [registerHeliosCluster.ps1](https://github.com/cohesity/community-automation-samples/tree/main/powershell/registerHeliosCluster) [`New`] register, unregister, or refreshRegistration of Helios clusters
