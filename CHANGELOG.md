@@ -1,5 +1,7 @@
 # Change Log for cohesity/community-automation-samples
 
+* [`2026-12-29`] [vmtools_oracle_freeze_thaw.sh](https://github.com/cohesity/community-automation-samples/tree/main/oracle/bash/vmtools_oracle_freeze_thaw) [`New`] Oracle VMware Tools Linux Freeze/Thaw script
+* [`2026-12-29`] [oracle_vm_freeze_thaw.sh](https://github.com/cohesity/community-automation-samples/tree/main/oracle/bash/oracle_vm_freeze_thaw) [`New`] Oracle Remote Adapter Freeze/Thaw Script
 * [`2026-12-28`] [vm_freeze_thaw.sh](https://github.com/cohesity/community-automation-samples/tree/main/epic/remoteAdapter/vm_freeze_thaw) [`Update`] fixed thaw status return
 * [`2026-12-18`] [pyhesity.py](https://github.com/cohesity/community-automation-samples/tree/main/python/pyhesity) [`Update`] fix slow writelog race guard
 * [`2026-12-16`] [registerHeliosCluster.py](https://github.com/cohesity/community-automation-samples/tree/main/python/registerHeliosCluster) [`New`] register, unregister, or refreshRegistration of Helios clusters
