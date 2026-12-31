@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """BackupNow for python"""
 
-# version 2026.09.23
+# version 2026.12.31
 
 # version history
 # ===============
@@ -43,6 +43,7 @@
 # 2026.07.30 - fixed progress monitor for direct archival run and fixed exit code for job already running
 # 2026.09.22 - fixed source ID selection
 # 2026.09.23 - fixed CAD/NGCE retention control
+# 2026.12.31 - aded cancel on exit string timeout
 #
 # extended error codes
 # ====================
@@ -106,6 +107,7 @@ parser.add_argument('-ex', '--extendederrorcodes', action='store_true')
 parser.add_argument('-s', '--sleeptimesecs', type=int, default=360)
 parser.add_argument('-es', '--exitstring', type=str, default=None)
 parser.add_argument('-est', '--exitstringtimeoutsecs', type=int, default=120)
+parser.add_argument('-cest', '--cancelonexitstringtimeout', action='store_true')
 parser.add_argument('-sr', '--statusretries', type=int, default=10)
 parser.add_argument('-pl', '--purgeoraclelogs', action='store_true')
 parser.add_argument('-nc', '--nocache', action='store_true')
@@ -158,6 +160,7 @@ sleeptimesecs = args.sleeptimesecs
 progress = args.progress
 exitstring = args.exitstring
 exitstringtimeoutsecs = args.exitstringtimeoutsecs
+cancelonexitstringtimeout = args.cancelonexitstringtimeout
 statusretries = args.statusretries
 purgeoraclelogs = args.purgeoraclelogs
 nocache = args.nocache
@@ -832,6 +835,10 @@ if wait is True:
                         bail(0)
                 if x < len(run['objects']):
                     print('*** TIMED OUT WAITING FOR STRING MATCH')
+                    if cancelonexitstringtimeout is True:
+                        # cancel
+                        print('*** CANCELING BACKUP')
+                        result = api('post', 'protectionRuns/cancel/%s' % v1JobId, {"jobRunId": newRunId}, timeout=timeoutsec)
                     bail(1)
             if progress:
                 try:

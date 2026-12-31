@@ -77,6 +77,7 @@ Place all files in a folder together. then, run the main script like so:
 * -cp, --cancelpreviousrunminutes: (optional) cancel previous job run if it's been running for X minutes
 * -nrt, --newruntimeoutsecs: (optional) exit after X seconds if new run fails to start (default is 3000)
 * -est, --exitstringtimeoutsecs: (optional) timeout searching for string and exit 1 if not found
+* -cest, --cancelonexitstringtimeout: (optional) cancel run on exit string timeout
 * -int, --interactive: (optional) use quicker interactive wait times
 * -iswt, --interactivestartwaittime: (optional) wait for job run to start when in interactive mode (default is 15)
 * -irwt, --interactiveretrywaittime: (optional) wait to retry API call  when in interactive mode (default is 30)
