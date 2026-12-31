@@ -1,5 +1,6 @@
 # Change Log for cohesity/community-automation-samples
 
+* [`2026-12-31`] [backupNow.py](https://github.com/cohesity/community-automation-samples/tree/main/python/backupNow) [`Update`] added cancel on exit string timeout
 * [`2026-12-29`] [vmtools_oracle_freeze_thaw.sh](https://github.com/cohesity/community-automation-samples/tree/main/oracle/bash/vmtools_oracle_freeze_thaw) [`New`] Oracle VMware Tools Linux Freeze/Thaw script
 * [`2026-12-29`] [oracle_vm_freeze_thaw.sh](https://github.com/cohesity/community-automation-samples/tree/main/oracle/bash/oracle_vm_freeze_thaw) [`New`] Oracle Remote Adapter Freeze/Thaw Script
 * [`2026-12-28`] [vm_freeze_thaw.sh](https://github.com/cohesity/community-automation-samples/tree/main/epic/remoteAdapter/vm_freeze_thaw) [`Update`] fixed thaw status return
